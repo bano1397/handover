@@ -201,6 +201,12 @@ function DetailView({ id, onClosed }: { id: string; onClosed: () => void }) {
       {stuck && <p className="warn">This scan has not finished after 20 minutes. Re-scan to try again.</p>}
       {h.status === 'scanning' && <p className="progress" role="status">Scanning… current step: {h.scan?.step ?? 'queued'}. This page refreshes by itself.</p>}
       {h.status === 'failed' && <ErrorBox error={`The scan failed: ${h.scan?.error ?? 'unknown error'}`} />}
+      {h.status === 'ready' && h.mode === 'leave' && h.returnDate && h.returnDate <= today() && (
+        <div className="card notice" role="status">
+          <strong>{h.subjectName} is back from {h.returnDate}.</strong> You can hand back the work this handover moved.{' '}
+          <button className="link" onClick={() => setTab('changes')}>Go to Plan and changes, then Propose hand-back.</button>
+        </div>
+      )}
       {h.status === 'ready' && (
         <>
           <nav className="tabs" role="tablist">

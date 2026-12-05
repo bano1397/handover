@@ -86,3 +86,4 @@ summary { cursor: pointer; padding: 4px 0; }
 .timeline { padding-left: 18px; }
 .timeline li { margin: 6px 0; }
 .timeline time { color: var(--muted); font-size: 12px; }
+.notice { border-left: 4px solid var(--brand); }

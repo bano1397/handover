@@ -173,6 +173,31 @@ modules:
           type: string
           required: false
           description: The handover id; the latest finished handover if empty
+  rovo:mcp:
+    - key: handover-mcp
+      name: Handover read-only tools
+      tools:
+        - find-person
+        - get-responsibilities
+        - get-handover-status
+        - find-knowledge-gaps
+        - recommend-successors
+        - get-transition-plan
+  rovo:skill:
+    - key: responsible-handover
+      source:
+        dir: skills/responsible-handover
+      dependencies:
+        tools:
+          - find-person
+          - get-responsibilities
+          - start-handover
+          - get-handover-status
+          - find-knowledge-gaps
+          - recommend-successors
+          - propose-changes
+          - draft-transition-plan
+          - get-transition-plan
   consumer:
     - key: scan-consumer
       queue: scan-queue
