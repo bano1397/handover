@@ -1,0 +1,92 @@
+// Handover lifecycle: create -> background scan -> ready. Platform pieces are injected.
+import { Mode } from '../domain/types';
+import { Fetcher } from '../collectors/http';
+import { Handover, Store } from '../store/store';
+import { collectAll, summarize } from './collectAll';
+
+export interface StartInput {
+  subjectAccountId: string;
+  subjectName: string;
+  mode: Mode;
+  effectiveDate: string;
+  returnDate?: string;
+  actorAccountId: string;
+}
+
+export const FULL_SCAN_LIMITS = { issuesPerQuery: 1000, pagesPerQuery: 300, approvalCandidates: 300, versionsToRead: 10 };
+
+export function validateStart(input: StartInput): string | undefined {
+  if (!input.subjectAccountId) return 'Choose a person.';
+  if (!['exit', 'leave', 'role-change'].includes(input.mode)) return 'Mode must be exit, leave or role-change.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveDate ?? '')) return 'Effective date must be YYYY-MM-DD.';
+  if (input.mode === 'leave') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.returnDate ?? '')) return 'Leave needs a return date (YYYY-MM-DD).';
+    if (input.returnDate! <= input.effectiveDate) return 'Return date must be after the start date.';
+  }
+  return undefined;
+}
+
+export async function startHandover(store: Store, input: StartInput, enqueue: (id: string) => Promise<void>): Promise<Handover> {
+  const problem = validateStart(input);
+  if (problem) throw new Error(problem);
+  const now = new Date().toISOString();
+  const h: Handover = {
+    id: store.newId(),
+    subjectAccountId: input.subjectAccountId,
+    subjectName: input.subjectName,
+    mode: input.mode,
+    effectiveDate: input.effectiveDate,
+    returnDate: input.mode === 'leave' ? input.returnDate : undefined,
+    status: 'scanning',
+    createdBy: input.actorAccountId,
+    createdAt: now,
+    scan: { startedAt: now, step: 'queued' },
+  };
+  await store.saveHandover(h);
+  await store.audit(h.id, input.actorAccountId, 'created', { subject: h.subjectName, mode: h.mode, effectiveDate: h.effectiveDate });
+  await enqueue(h.id);
+  return h;
+}
+
+export async function runScan(
+  store: Store,
+  handoverId: string,
+  deps: { jira: Fetcher; confluence: Fetcher; siteUrl: string; actorAccountId: string },
+): Promise<Handover> {
+  const h = await store.getHandover(handoverId);
+  if (!h) throw new Error(`Handover ${handoverId} not found`);
+  try {
+    const result = await collectAll({
+      accountId: h.subjectAccountId,
+      siteUrl: deps.siteUrl,
+      jira: deps.jira,
+      confluence: deps.confluence,
+      limits: FULL_SCAN_LIMITS,
+      onProgress: (step) => {
+        void store.updateHandover(handoverId, (x) => ({ ...x, scan: { ...x.scan!, step } }));
+      },
+    });
+    const chunks = await store.saveSnapshot(handoverId, result.items);
+    const summary = summarize(result);
+    const done = await store.updateHandover(handoverId, (x) => ({
+      ...x,
+      status: 'ready',
+      scan: {
+        ...x.scan!,
+        step: 'done',
+        finishedAt: new Date().toISOString(),
+        total: result.items.length,
+        hidden: result.hidden,
+        warnings: result.warnings,
+        steps: result.steps,
+      },
+    }));
+    await store.audit(handoverId, deps.actorAccountId, 'scanned', { items: summary.total, open: summary.open, hidden: summary.hidden, chunks });
+    return done;
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    await store.updateHandover(handoverId, (x) => ({ ...x, status: 'failed', scan: { ...x.scan!, error: message } }));
+    await store.audit(handoverId, deps.actorAccountId, 'scan-failed', { error: message });
+    throw e;
+  }
+}

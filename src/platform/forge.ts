@@ -14,3 +14,9 @@ export function siteUrlFrom(context: any): string {
   const host = context?.localBaseUrl ?? '';
   return host.replace(/\/$/, '');
 }
+
+/** Fetchers that act as a named user, for background jobs where no live user session exists. */
+export const jiraAsAccount = (accountId: string): Fetcher => (path) =>
+  api.asUser(accountId).requestJira(assumeTrustedRoute(path)) as any;
+export const confluenceAsAccount = (accountId: string): Fetcher => (path) =>
+  api.asUser(accountId).requestConfluence(assumeTrustedRoute(path)) as any;

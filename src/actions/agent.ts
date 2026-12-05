@@ -56,3 +56,55 @@ export async function getResponsibilities(payload: { accountId?: string; name?: 
     })),
   };
 }
+
+// ---- Handover lifecycle actions -------------------------------------------------
+import { Queue } from '@forge/events';
+import { forgeKV } from '../platform/kvs';
+import { Store } from '../store/store';
+import { startHandover as startHandoverService } from '../scan/service';
+
+const store = new Store(forgeKV);
+const scanQueue = new Queue({ key: 'scan-queue' });
+
+export async function startHandoverAction(
+  payload: { accountId: string; name?: string; mode?: string; effectiveDate?: string; returnDate?: string },
+  context: any,
+) {
+  const actor = context?.principal?.accountId ?? context?.accountId;
+  try {
+    const h = await startHandoverService(
+      store,
+      {
+        subjectAccountId: payload.accountId,
+        subjectName: payload.name ?? payload.accountId,
+        mode: (payload.mode ?? 'exit') as any,
+        effectiveDate: payload.effectiveDate ?? new Date().toISOString().slice(0, 10),
+        returnDate: payload.returnDate,
+        actorAccountId: actor,
+      },
+      async (id) => {
+        const r = await scanQueue.push({ body: { handoverId: id, actorAccountId: actor } });
+        console.log('QUEUED', JSON.stringify({ id, r }));
+      },
+    );
+    return { handoverId: h.id, status: h.status, note: 'The full scan is running in the background. Ask for the status in a minute.' };
+  } catch (e) {
+    console.error('START failed', e instanceof Error ? `${e.name}: ${e.message}` : String(e), JSON.stringify(e, Object.getOwnPropertyNames(e as object)).slice(0, 1500));
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export async function getHandoverStatus(payload: { handoverId?: string }) {
+  const list = await store.listHandovers();
+  const h = payload?.handoverId ? list.find((x) => x.id === payload.handoverId) : list[0];
+  if (!h) return { error: 'No handover found.' };
+  return {
+    handoverId: h.id,
+    subject: h.subjectName,
+    mode: h.mode,
+    effectiveDate: h.effectiveDate,
+    returnDate: h.returnDate,
+    status: h.status,
+    scan: h.scan,
+  };
+}

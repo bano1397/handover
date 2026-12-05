@@ -16,6 +16,8 @@ modules:
       actions:
         - find-person
         - get-responsibilities
+        - start-handover
+        - get-handover-status
   action:
     - key: find-person
       name: Find person
@@ -44,7 +46,60 @@ modules:
           type: string
           required: false
           description: The person's name, used when the accountId is not known
+    - key: start-handover
+      name: Start handover
+      function: start-handover-fn
+      actionVerb: CREATE
+      description: Starts a handover for a person and runs a full background scan of their responsibilities. Use after Find person has identified exactly one person.
+      inputs:
+        accountId:
+          title: Account ID
+          type: string
+          required: true
+          description: The person's accountId from Find person
+        name:
+          title: Name
+          type: string
+          required: true
+          description: The person's display name
+        mode:
+          title: Mode
+          type: string
+          required: true
+          description: One of exit, leave, role-change
+        effectiveDate:
+          title: Effective date
+          type: string
+          required: true
+          description: Date the change happens, YYYY-MM-DD
+        returnDate:
+          title: Return date
+          type: string
+          required: false
+          description: For leave only, YYYY-MM-DD
+    - key: get-handover-status
+      name: Get handover status
+      function: get-handover-status-fn
+      actionVerb: GET
+      description: Returns the status and scan progress of a handover (the latest one if no id is given).
+      inputs:
+        handoverId:
+          title: Handover ID
+          type: string
+          required: false
+          description: The handover id returned by Start handover
+  consumer:
+    - key: scan-consumer
+      queue: scan-queue
+      function: scan-fn
   function:
+    - key: scan-fn
+      handler: scanEntry.handler
+      timeoutSeconds: 900
+    - key: start-handover-fn
+      handler: actions/agent.startHandoverAction
+    - key: get-handover-status-fn
+      handler: actions/agent.getHandoverStatus
     - key: resolver
       handler: index.handler
     - key: find-person-fn
@@ -58,13 +113,21 @@ resources:
     path: src/prompts
 permissions:
   scopes:
-    - read:jira-work
-    - read:jira-user
-    - read:servicedesk-request
-    - read:confluence-content.all
-    - search:confluence
-    - read:page:confluence
-    - read:space:confluence
+    read:jira-work:
+      allowImpersonation: true
+    read:jira-user:
+      allowImpersonation: true
+    read:servicedesk-request:
+      allowImpersonation: true
+    read:confluence-content.all:
+      allowImpersonation: true
+    search:confluence:
+      allowImpersonation: true
+    read:page:confluence:
+      allowImpersonation: true
+    read:space:confluence:
+      allowImpersonation: true
+    storage:app: {}
 app:
   runtime:
     name: nodejs24.x
