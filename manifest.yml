@@ -18,6 +18,8 @@ modules:
         - get-responsibilities
         - start-handover
         - get-handover-status
+        - find-knowledge-gaps
+        - recommend-successors
   action:
     - key: find-person
       name: Find person
@@ -88,6 +90,28 @@ modules:
           type: string
           required: false
           description: The handover id returned by Start handover
+    - key: find-knowledge-gaps
+      name: Find knowledge gaps
+      function: find-knowledge-gaps-fn
+      actionVerb: GET
+      description: Returns the risks found by the fixed rules R1-R7 for a finished handover scan, each with the rule, severity and linked evidence items.
+      inputs:
+        handoverId:
+          title: Handover ID
+          type: string
+          required: false
+          description: The handover id; the latest handover if empty
+    - key: recommend-successors
+      name: Recommend successors
+      function: recommend-successors-fn
+      actionVerb: GET
+      description: Returns up to 3 scored successor candidates per area (project or space) for a finished handover scan, with the points breakdown and evidence items.
+      inputs:
+        handoverId:
+          title: Handover ID
+          type: string
+          required: false
+          description: The handover id; the latest handover if empty
   consumer:
     - key: scan-consumer
       queue: scan-queue
@@ -98,6 +122,10 @@ modules:
       timeoutSeconds: 900
     - key: start-handover-fn
       handler: actions/agent.startHandoverAction
+    - key: find-knowledge-gaps-fn
+      handler: actions/agent.findKnowledgeGaps
+    - key: recommend-successors-fn
+      handler: actions/agent.recommendSuccessors
     - key: get-handover-status-fn
       handler: actions/agent.getHandoverStatus
     - key: resolver
@@ -126,6 +154,14 @@ permissions:
     read:page:confluence:
       allowImpersonation: true
     read:space:confluence:
+      allowImpersonation: true
+    read:graph:user:atlassian:
+      allowImpersonation: true
+    read:graph:team:atlassian:
+      allowImpersonation: true
+    read:graph:issue:jira:
+      allowImpersonation: true
+    read:graph:page:confluence:
       allowImpersonation: true
     storage:app: {}
 app:

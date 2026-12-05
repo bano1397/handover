@@ -3,6 +3,7 @@ import { Mode } from '../domain/types';
 import { Fetcher } from '../collectors/http';
 import { Handover, Store } from '../store/store';
 import { collectAll, summarize } from './collectAll';
+import { analyze, TeamsLookup } from './analyze';
 
 export interface StartInput {
   subjectAccountId: string;
@@ -13,7 +14,7 @@ export interface StartInput {
   actorAccountId: string;
 }
 
-export const FULL_SCAN_LIMITS = { issuesPerQuery: 1000, pagesPerQuery: 300, approvalCandidates: 300, versionsToRead: 10 };
+export const FULL_SCAN_LIMITS = { issuesPerQuery: 1000, pagesPerQuery: 300, approvalCandidates: 300, versionsToRead: 10, issueDetails: 60, issueLinks: 120 };
 
 export function validateStart(input: StartInput): string | undefined {
   if (!input.subjectAccountId) return 'Choose a person.';
@@ -51,7 +52,7 @@ export async function startHandover(store: Store, input: StartInput, enqueue: (i
 export async function runScan(
   store: Store,
   handoverId: string,
-  deps: { jira: Fetcher; confluence: Fetcher; siteUrl: string; actorAccountId: string },
+  deps: { jira: Fetcher; confluence: Fetcher; siteUrl: string; actorAccountId: string; teams?: TeamsLookup },
 ): Promise<Handover> {
   const h = await store.getHandover(handoverId);
   if (!h) throw new Error(`Handover ${handoverId} not found`);
@@ -67,6 +68,9 @@ export async function runScan(
       },
     });
     const chunks = await store.saveSnapshot(handoverId, result.items);
+    void store.updateHandover(handoverId, (x) => ({ ...x, scan: { ...x.scan!, step: 'analysis' } }));
+    const analysis = await analyze({ subjectAccountId: h.subjectAccountId, items: result.items, jira: deps.jira, confluence: deps.confluence, teams: deps.teams });
+    await store.saveAnalysis(handoverId, analysis);
     const summary = summarize(result);
     const done = await store.updateHandover(handoverId, (x) => ({
       ...x,
@@ -77,11 +81,12 @@ export async function runScan(
         finishedAt: new Date().toISOString(),
         total: result.items.length,
         hidden: result.hidden,
-        warnings: result.warnings,
+        warnings: [...result.warnings, ...analysis.warnings],
+        risks: analysis.risks.length,
         steps: result.steps,
       },
     }));
-    await store.audit(handoverId, deps.actorAccountId, 'scanned', { items: summary.total, open: summary.open, hidden: summary.hidden, chunks });
+    await store.audit(handoverId, deps.actorAccountId, 'scanned', { items: summary.total, open: summary.open, hidden: summary.hidden, chunks, risks: analysis.risks.length });
     return done;
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);

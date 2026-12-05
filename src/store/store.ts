@@ -1,6 +1,7 @@
 // Persistence for handovers, inventory snapshots and the audit log.
 // Uses Forge KVS through a small interface so tests can use an in-memory map.
 import { Item, Mode } from '../domain/types';
+import type { Analysis } from '../scan/analyze';
 
 export interface KeyValue {
   get<T>(key: string): Promise<T | undefined>;
@@ -29,6 +30,7 @@ export interface Handover {
     total?: number;
     hidden?: number;
     warnings?: string[];
+    risks?: number;
     error?: string;
     steps?: Array<{ step: string; ms: number; items: number }>;
   };
@@ -45,9 +47,9 @@ export interface AuditEntry {
 // KVS values are limited to 240 KiB, so snapshots are split into chunks well under that.
 export const CHUNK_BYTES = 150_000;
 
-export function chunkItems(items: Item[], maxBytes = CHUNK_BYTES): Item[][] {
-  const chunks: Item[][] = [];
-  let current: Item[] = [];
+export function chunkItems<T>(items: T[], maxBytes = CHUNK_BYTES): T[][] {
+  const chunks: T[][] = [];
+  let current: T[] = [];
   let size = 2;
   for (const item of items) {
     const n = Buffer.byteLength(JSON.stringify(item)) + 1;
@@ -106,6 +108,21 @@ export class Store {
 
   async deleteSnapshot(id: string) {
     for (const r of await this.kv.list(`snap:${id}:`)) await this.kv.delete(r.key);
+  }
+
+  /** Risks can be many, so they are chunked like snapshots; the rest fits in one value. */
+  async saveAnalysis(id: string, a: Analysis) {
+    for (const r of await this.kv.list(`risk:${id}:`)) await this.kv.delete(r.key);
+    const chunks = chunkItems(a.risks);
+    for (let i = 0; i < chunks.length; i++) await this.kv.set(`risk:${id}:${pad(i)}`, chunks[i]);
+    await this.kv.set(`analysis:${id}`, { ...a, risks: [] });
+  }
+
+  async getAnalysis(id: string): Promise<Analysis | undefined> {
+    const rest = await this.kv.get<Analysis>(`analysis:${id}`);
+    if (!rest) return undefined;
+    const rows = await this.kv.list<Analysis['risks']>(`risk:${id}:`);
+    return { ...rest, risks: rows.flatMap((r) => r.value) };
   }
 
   async audit(handoverId: string, actorAccountId: string, event: string, details?: Record<string, unknown>) {

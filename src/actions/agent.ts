@@ -108,3 +108,55 @@ export async function getHandoverStatus(payload: { handoverId?: string }) {
     scan: h.scan,
   };
 }
+
+async function readyHandover(handoverId?: string) {
+  const list = await store.listHandovers();
+  const h = handoverId ? list.find((x) => x.id === handoverId) : list.find((x) => x.status === 'ready');
+  if (!h) return { error: handoverId ? 'No handover with that id.' : 'No finished handover yet.' };
+  if (h.status !== 'ready') return { error: `This handover is ${h.status}; results are not ready yet.`, handoverId: h.id };
+  const a = await store.getAnalysis(h.id);
+  if (!a) return { error: 'This handover was scanned before risk analysis existed. Start a new handover to get risks.', handoverId: h.id };
+  const items = await store.getSnapshot(h.id);
+  const byRef = new Map(items.map((i) => [i.ref, i]));
+  const cite = (refs: string[]) => refs.map((r) => ({ ref: r, title: byRef.get(r)?.title ?? r, url: byRef.get(r)?.url }));
+  return { h, a, cite };
+}
+
+export async function findKnowledgeGaps(payload: { handoverId?: string }) {
+  const r = await readyHandover(payload?.handoverId);
+  if ('error' in r) return r;
+  const { h, a, cite } = r;
+  const counts = { high: 0, medium: 0, low: 0 } as Record<string, number>;
+  for (const x of a.risks) counts[x.severity]++;
+  return {
+    handoverId: h.id,
+    subject: h.subjectName,
+    counts,
+    rules: a.rules,
+    note: 'Risks are inferred by fixed rules from the scanned facts. Showing the first 40, highest severity first.',
+    risks: a.risks.slice(0, 40).map((x) => ({ rule: x.rule, name: x.name, severity: x.severity, why: x.explanation, evidence: cite(x.itemRefs) })),
+  };
+}
+
+export async function recommendSuccessors(payload: { handoverId?: string }) {
+  const r = await readyHandover(payload?.handoverId);
+  if ('error' in r) return r;
+  const { h, a, cite } = r;
+  return {
+    handoverId: h.id,
+    subject: h.subjectName,
+    teamData: a.teamSource,
+    warnings: a.warnings,
+    note: 'Scores use the fixed formula 3 x shared items (max 10) + 2 x recent activity (max 5) + 2 x same team + 1 x fit - 3 x overload. These are suggestions; the manager decides.',
+    areas: a.successors.map((s) => ({
+      area: s.area,
+      kind: s.kind,
+      candidates: s.candidates.map((c) => ({
+        name: c.name,
+        accountId: c.accountId,
+        score: c.score,
+        breakdown: c.breakdown.map((b) => ({ label: b.label, points: b.points, detail: b.detail, evidence: cite(b.itemRefs.slice(0, 5)) })),
+      })),
+    })),
+  };
+}

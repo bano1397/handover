@@ -20,3 +20,24 @@ export const jiraAsAccount = (accountId: string): Fetcher => (path) =>
   api.asUser(accountId).requestJira(assumeTrustedRoute(path)) as any;
 export const confluenceAsAccount = (accountId: string): Fetcher => (path) =>
   api.asUser(accountId).requestConfluence(assumeTrustedRoute(path)) as any;
+
+/**
+ * Team ids per account from Teamwork Graph (atlassianUserInTeams). Returns null when the
+ * graph is unavailable or the query shape is rejected, so scoring falls back to REST only.
+ */
+export function teamsLookup(actorAccountId: string) {
+  return async (accountIds: string[]): Promise<Record<string, string[]> | null> => {
+    const out: Record<string, string[]> = {};
+    const gql = `query handover_teams($u: ID!) { atlassianUserInTeams(userId: $u, first: 25) { edges { node { __typename ... on AtlassianTeam { id } } } } }`;
+    for (const id of accountIds) {
+      const res = await api.asUser(actorAccountId).requestTeamworkGraph(gql, { u: `ari:cloud:identity::user/${id}` }, 'handover_teams');
+      const body: any = await res.json().catch(() => ({}));
+      if (!res.ok || body.errors?.length) {
+        console.warn('TWG teams unavailable', res.status, JSON.stringify(body.errors ?? body).slice(0, 400));
+        return null;
+      }
+      out[id] = (body.data?.atlassianUserInTeams?.edges ?? []).map((e: any) => e?.node?.id).filter(Boolean);
+    }
+    return out;
+  };
+}

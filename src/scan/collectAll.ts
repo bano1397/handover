@@ -4,13 +4,14 @@ import { Fetcher } from '../collectors/http';
 import { collectFiltersAndDashboards, collectIssues, collectLeads } from '../collectors/jira';
 import { collectPendingApprovals } from '../collectors/jsm';
 import { collectPages, enrichPages } from '../collectors/confluence';
+import { enrichIssues } from '../collectors/signals';
 
 export interface ScanInput {
   accountId: string;
   siteUrl: string;
   jira: Fetcher;
   confluence: Fetcher;
-  limits?: { issuesPerQuery?: number; pagesPerQuery?: number; approvalCandidates?: number; versionsToRead?: number };
+  limits?: { issuesPerQuery?: number; pagesPerQuery?: number; approvalCandidates?: number; versionsToRead?: number; issueDetails?: number; issueLinks?: number };
   onProgress?: (step: string) => void;
 }
 
@@ -39,7 +40,11 @@ export async function collectAll(input: ScanInput): Promise<ScanOutput> {
   const t = Date.now();
   const { hidden } = await enrichPages(confluence, accountId, merged.items, { siteUrl, versionsToRead: limits.versionsToRead });
   steps.push({ step: 'confluence-page-details', ms: Date.now() - t, items: merged.items.filter((i) => i.type === 'page').length });
-  return { ...merged, hidden: merged.hidden + hidden, steps };
+  input.onProgress?.('jira-issue-details');
+  const t2 = Date.now();
+  const det = await enrichIssues(jira, accountId, merged.items, { maxDetail: limits.issueDetails, maxLinks: limits.issueLinks });
+  steps.push({ step: 'jira-issue-details', ms: Date.now() - t2, items: merged.items.filter((i) => i.facts.detailRead || i.facts.linksRead).length });
+  return { ...merged, hidden: merged.hidden + hidden + det.hidden, warnings: [...merged.warnings, ...det.warnings], steps };
 }
 
 /** Short counts by type and role, for logs, the overview screen and agent answers. */

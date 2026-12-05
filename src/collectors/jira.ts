@@ -9,7 +9,7 @@
 import { CollectorResult, Item, Role, emptyResult, mergeResults } from '../domain/types';
 import { Fetcher, getJson, isHiddenStatus, q } from './http';
 
-const ISSUE_FIELDS = 'summary,status,priority,project,issuelinks,parent,assignee,reporter,updated';
+const ISSUE_FIELDS = 'summary,status,priority,project,issuelinks,parent,assignee,reporter,updated,issuetype';
 
 export interface JiraCollectorOptions {
   siteUrl: string;
@@ -44,6 +44,8 @@ function issueItem(raw: any, role: Role, siteUrl: string, fetchedAt: string): It
       assigneeId: f.assignee?.accountId,
       reporterId: f.reporter?.accountId,
       updated: f.updated,
+      issueType: f.issuetype?.name,
+      isEpic: f.issuetype?.hierarchyLevel === 1 || f.issuetype?.name === 'Epic',
     },
     fetchedAt,
   };

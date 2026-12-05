@@ -2,7 +2,7 @@
 import Resolver from '@forge/resolver';
 import { Queue } from '@forge/events';
 import { getJson } from './collectors/http';
-import { confluenceAsAccount, jiraAsAccount, jiraAsUser } from './platform/forge';
+import { confluenceAsAccount, jiraAsAccount, jiraAsUser, teamsLookup } from './platform/forge';
 import { forgeKV } from './platform/kvs';
 import { Store } from './store/store';
 import { runScan, startHandover } from './scan/service';
@@ -36,7 +36,8 @@ resolver.define('getHandover', async ({ payload }) => {
   const h = await store.getHandover(id);
   if (!h) return { error: 'not found' };
   const items = h.status === 'ready' ? await store.getSnapshot(id) : [];
-  return { handover: h, items, summary: summarize({ items, hidden: h.scan?.hidden ?? 0, warnings: h.scan?.warnings ?? [] }) };
+  const analysis = h.status === 'ready' ? await store.getAnalysis(id) : undefined;
+  return { handover: h, analysis, items, summary: summarize({ items, hidden: h.scan?.hidden ?? 0, warnings: h.scan?.warnings ?? [] }) };
 });
 
 resolver.define('getAudit', async ({ payload }) => store.getAudit((payload as any).id));
@@ -50,5 +51,5 @@ export async function scanConsumer(event: any) {
   // so the scan still only sees what that manager is allowed to see.
   const jira = jiraAsAccount(actorAccountId);
   const confluence = confluenceAsAccount(actorAccountId);
-  await runScan(store, handoverId, { jira, confluence, siteUrl: await siteUrl(jira), actorAccountId });
+  await runScan(store, handoverId, { jira, confluence, siteUrl: await siteUrl(jira), actorAccountId, teams: teamsLookup(actorAccountId) });
 }
