@@ -1,19 +1,73 @@
 modules:
   jira:globalPage:
-    - key: handover-hello-world-page
+    - key: handover-page
       resource: main
       resolver:
         function: resolver
-      title: handover
+      title: Handover
+  rovo:agent:
+    - key: handover-agent
+      name: Handover Agent
+      description: Finds everything a person is responsible for across Jira, Jira Service Management and Confluence, so nothing is lost when they leave, go on leave or change roles.
+      prompt: resource:agent-prompt;prompt.md
+      conversationStarters:
+        - What is Mitch Davis responsible for?
+        - Prepare a handover for Ada Isadora
+      actions:
+        - find-person
+        - get-responsibilities
+  action:
+    - key: find-person
+      name: Find person
+      function: find-person-fn
+      actionVerb: GET
+      description: Finds Atlassian users whose name matches the given text. Returns accountId, display name and whether the account is active.
+      inputs:
+        name:
+          title: Name
+          type: string
+          required: true
+          description: Full or partial display name of the person
+    - key: get-responsibilities
+      name: Get responsibilities
+      function: get-responsibilities-fn
+      actionVerb: GET
+      description: Reads the Jira issues, project and component leads, filters, dashboards, pending service desk approvals and Confluence pages that a person is responsible for. Returns only real items with links.
+      inputs:
+        accountId:
+          title: Account ID
+          type: string
+          required: false
+          description: The person's Atlassian accountId, from Find person
+        name:
+          title: Name
+          type: string
+          required: false
+          description: The person's name, used when the accountId is not known
   function:
     - key: resolver
       handler: index.handler
+    - key: find-person-fn
+      handler: actions/agent.findPerson
+    - key: get-responsibilities-fn
+      handler: actions/agent.getResponsibilities
 resources:
   - key: main
-    path: static/hello-world/build
+    path: static/app/build
+  - key: agent-prompt
+    path: src/prompts
+permissions:
+  scopes:
+    - read:jira-work
+    - read:jira-user
+    - read:servicedesk-request
+    - read:confluence-content.all
+    - search:confluence
+    - read:page:confluence
+    - read:space:confluence
 app:
   runtime:
     name: nodejs24.x
-    memoryMB: 256
+    memoryMB: 512
     architecture: arm64
   id: ari:cloud:ecosystem::app/fa4c2d16-3b12-48b3-af8a-7f59b4bd6702
