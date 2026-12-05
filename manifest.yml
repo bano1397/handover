@@ -1,0 +1,19 @@
+modules:
+  jira:globalPage:
+    - key: handover-hello-world-page
+      resource: main
+      resolver:
+        function: resolver
+      title: handover
+  function:
+    - key: resolver
+      handler: index.handler
+resources:
+  - key: main
+    path: static/hello-world/build
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/fa4c2d16-3b12-48b3-af8a-7f59b4bd6702
