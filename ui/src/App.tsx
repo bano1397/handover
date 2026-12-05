@@ -61,7 +61,18 @@ function Home({ onOpen, onStart }: { onOpen: (id: string) => void; onStart: () =
       </div>
       <ErrorBox error={error} />
       {!list && !error && <p className="muted">Loading…</p>}
-      {list && list.length === 0 && <p>No handovers yet. Start one when someone is leaving, going on leave, or changing role.</p>}
+      {list && list.length === 0 && (
+        <div className="card notice">
+          <h3>Try it in one minute</h3>
+          <ol>
+            <li>Click <strong>Start a handover</strong> and pick a person who has work in Jira or Confluence.</li>
+            <li>Choose a mode (exit, leave or role change) and start the scan. It reads only and changes nothing.</li>
+            <li>Open <strong>Risks</strong> to see what could be lost, with links to the evidence.</li>
+            <li>Open <strong>Successors</strong>, choose someone, then approve changes in <strong>Plan and changes</strong>.</li>
+          </ol>
+          <p className="muted">Or ask Handover Agent in Rovo Chat: "What would we lose if this person left?"</p>
+        </div>
+      )}
       {list && list.length > 0 && (
         <table>
           <thead><tr><th>Person</th><th>Mode</th><th>Effective</th><th>Status</th><th>Items</th></tr></thead>
@@ -236,8 +247,14 @@ function Overview({ d }: { d: Detail }) {
   const s = d.summary;
   const a = d.analysis;
   const sev = (k: string) => a?.risks.filter((r) => r.severity === k).length ?? 0;
+  const openAreas = [...new Set(d.items.filter((i) => i.open).map((i) => i.area))];
+  const uncovered = openAreas.filter((x) => !(d.choices[x] ?? d.choices['*'])).length;
   return (
     <div className="grid">
+      <p className="wide headline">
+        <strong>{d.handover.subjectName}</strong>: {s.total} responsibilities, {a?.risks.length ?? 0} risks ({sev('high')} high),{' '}
+        {uncovered === 0 ? 'every area has a successor.' : `${uncovered} of ${openAreas.length} areas with open work have no successor yet.`}
+      </p>
       <div className="card fact"><h3>Responsibilities</h3><p className="big">{s.total}</p><p>{s.open} open</p></div>
       <div className="card inferred"><h3>Risks</h3><p className="big">{a?.risks.length ?? 0}</p><p>{sev('high')} high · {sev('medium')} medium · {sev('low')} low</p></div>
       <div className="card"><h3>Successor data</h3><p>{a?.teamSource === 'twg' ? 'Teamwork Graph and Jira/Confluence history' : 'Jira and Confluence history only'}</p></div>

@@ -87,3 +87,5 @@ summary { cursor: pointer; padding: 4px 0; }
 .timeline li { margin: 6px 0; }
 .timeline time { color: var(--muted); font-size: 12px; }
 .notice { border-left: 4px solid var(--brand); }
+.headline { grid-column: 1 / -1; font-size: 15px; margin: 4px 0; }
+.notice ol { margin: 4px 0 8px; padding-left: 20px; }

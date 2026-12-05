@@ -11,8 +11,9 @@ modules:
       description: Finds everything a person is responsible for across Jira, Jira Service Management and Confluence, so nothing is lost when they leave, go on leave or change roles.
       prompt: resource:agent-prompt;prompt.md
       conversationStarters:
-        - What is Mitch Davis responsible for?
-        - Prepare a handover for Ada Isadora
+        - What would we lose if someone on my team left?
+        - Who should take over this person's work?
+        - Draft a transition plan for someone going on leave
       actions:
         - find-person
         - get-responsibilities
