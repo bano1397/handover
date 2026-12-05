@@ -92,7 +92,7 @@ export function mergeProposals(existing: ProposedChange[], fresh: ProposedChange
     else out.push(old); // decided, running or done: keep as is
     byId.delete(f.id);
   }
-  for (const old of byId.values()) if (old.status !== 'proposed') out.push(old); // keep history of decided ones
+  for (const old of byId.values()) if (old.status !== 'proposed' || old.handBack) out.push(old); // keep decided ones and waiting hand-backs
   return out;
 }
 

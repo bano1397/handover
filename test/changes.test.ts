@@ -43,6 +43,15 @@ describe('proposeChanges', () => {
     expect(again.find((x) => x.id === 'reassign:issue:OPS-2')!.to!.name).toBe('Amy');
   });
 
+  it('merge keeps a waiting hand-back when proposals refresh', () => {
+    const moved = proposeChanges(ME, ITEMS, { '*': BOB }).map((c) => (c.id === 'reassign:issue:OPS-1' ? { ...c, status: 'executed' as const } : c));
+    const withBack = [...moved, ...proposeHandBack(moved)];
+    const again = mergeProposals(withBack, proposeChanges(ME, ITEMS, { '*': BOB }));
+    const back = again.find((x) => x.id === 'handback:reassign:issue:OPS-1');
+    expect(back?.status).toBe('proposed');
+    expect(back?.handBack).toBe(true);
+  });
+
   it('decide never touches anything that is not proposed (property)', () => {
     const statuses = ['proposed', 'approved', 'rejected', 'executing', 'executed', 'failed', 'manual'] as const;
     fc.assert(
