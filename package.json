@@ -1,14 +1,24 @@
 {
-  "name": "jira-global-page-custom-ui",
-  "version": "1.1.21",
-  "main": "index.js",
-  "license": "MIT",
+  "name": "handover",
+  "version": "0.1.0",
   "private": true,
-  "devDependencies": {
-    "eslint": "^8.56.0",
-    "eslint-plugin-react-hooks": "^4.6.0"
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "forge lint"
   },
   "dependencies": {
-    "@forge/resolver": "2.0.2"
+    "@forge/api": "^8.5.1",
+    "@forge/events": "^3.0.11",
+    "@forge/kvs": "^2.1.3",
+    "@forge/resolver": "^2.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "fast-check": "^4.11.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }
