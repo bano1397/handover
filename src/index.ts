@@ -3,10 +3,11 @@ import Resolver from '@forge/resolver';
 import { Queue } from '@forge/events';
 import { getJson } from './collectors/http';
 import { confluenceAsAccount, confluenceAsUser, confluenceWriteAsUser, jiraAsAccount, jiraAsUser, jiraWriteAsUser, teamsLookup } from './platform/forge';
+import { withoutChosenLeads } from './engine/plan';
 import { chooseSuccessor, decideChanges, executeApproved, proposeHandBackChanges, refreshProposals, writePlanPage } from './scan/changes';
 import { forgeKV } from './platform/kvs';
 import { Store } from './store/store';
-import { runScan, startHandover } from './scan/service';
+import { closeHandover, rescan, runScan, startHandover } from './scan/service';
 import { summarize } from './scan/collectAll';
 
 const store = new Store(forgeKV);
@@ -37,8 +38,10 @@ resolver.define('getHandover', async ({ payload }) => {
   const h = await store.getHandover(id);
   if (!h) return { error: 'not found' };
   const items = h.status === 'ready' ? await store.getSnapshot(id) : [];
-  const analysis = h.status === 'ready' ? await store.getAnalysis(id) : undefined;
-  return { handover: h, analysis, items, summary: summarize({ items, hidden: h.scan?.hidden ?? 0, warnings: h.scan?.warnings ?? [] }) };
+  const raw = h.status === 'ready' ? await store.getAnalysis(id) : undefined;
+  const choices = await store.getChoices(id);
+  const analysis = raw && { ...raw, risks: withoutChosenLeads(raw.risks, items, choices) };
+  return { handover: h, analysis, choices, items, summary: summarize({ items, hidden: h.scan?.hidden ?? 0, warnings: h.scan?.warnings ?? [] }) };
 });
 
 resolver.define('getChanges', async ({ payload }) => {
@@ -54,12 +57,28 @@ resolver.define('decideChanges', async ({ payload, context }) => {
   const p = payload as any;
   return decideChanges(store, p.id, p.ids === 'all' ? 'all' : p.ids, p.decision, context.accountId);
 });
-resolver.define('executeApproved', async ({ payload, context }) => executeApproved(store, (payload as any).id, jiraWriteAsUser, context.accountId));
+// The UI calls this repeatedly: each call applies a small batch so it stays inside the resolver time limit.
+resolver.define('executeApproved', async ({ payload, context }) => {
+  const r = await executeApproved(store, (payload as any).id, jiraWriteAsUser, context.accountId, 12);
+  return { executed: r.executed, failed: r.failed, remaining: r.remaining };
+});
+resolver.define('searchPeople', async ({ payload }) => {
+  const query = String((payload as any).query ?? '').trim();
+  if (query.length < 2) return [];
+  const people = await getJson(jiraAsUser, `/rest/api/3/user/search?query=${encodeURIComponent(query)}&maxResults=10`);
+  return (people ?? []).filter((u: any) => u.accountType === 'atlassian' && u.active).map((u: any) => ({ accountId: u.accountId, displayName: u.displayName, avatar: u.avatarUrls?.['24x24'] }));
+});
 resolver.define('proposeHandBack', async ({ payload, context }) => proposeHandBackChanges(store, (payload as any).id, context.accountId));
 resolver.define('writePlanPage', async ({ payload, context }) => {
   const p = payload as any;
   return writePlanPage(store, p.id, { confluenceRead: confluenceAsUser, confluenceWrite: confluenceWriteAsUser, siteUrl: await siteUrl(), actor: context.accountId, spaceKey: p.spaceKey });
 });
+
+resolver.define('rescan', async ({ payload, context }) =>
+  rescan(store, (payload as any).id, context.accountId, async (id) => {
+    await scanQueue.push({ body: { handoverId: id, actorAccountId: context.accountId } });
+  }));
+resolver.define('closeHandover', async ({ payload, context }) => closeHandover(store, (payload as any).id, context.accountId));
 
 resolver.define('getAudit', async ({ payload }) => store.getAudit((payload as any).id));
 

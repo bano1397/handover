@@ -57,14 +57,14 @@ async function reason(res: HttpResponse & { text?(): Promise<string> }) {
  * Runs every approved change once. Each change is marked "executing" before its call, so a
  * crash can never cause a second run; a failure is recorded and the rest continue.
  */
-export async function executeApproved(store: Store, id: string, jira: Writer, actor: string) {
+export async function executeApproved(store: Store, id: string, jira: Writer, actor: string, limit = Infinity) {
   await readyHandover(store, id);
   if (!(await store.tryLock(`exec:${id}`))) throw new Error('Changes for this handover are already being applied.');
   let executed = 0;
   let failed = 0;
   try {
     let changes = await store.getChanges(id);
-    for (const target of changes.filter((c) => c.status === 'approved')) {
+    for (const target of changes.filter((c) => c.status === 'approved').slice(0, limit)) {
       const set = async (patch: Partial<ProposedChange>) => {
         changes = changes.map((c) => (c.id === target.id ? { ...c, ...patch } : c));
         await store.saveChanges(id, changes);
@@ -93,7 +93,7 @@ export async function executeApproved(store: Store, id: string, jira: Writer, ac
         await store.audit(id, actor, 'failed', { change: target.id, reason: why });
       }
     }
-    return { executed, failed, changes };
+    return { executed, failed, remaining: changes.filter((c) => c.status === 'approved').length, changes };
   } finally {
     await store.unlock(`exec:${id}`);
   }

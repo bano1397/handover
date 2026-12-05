@@ -55,3 +55,6 @@ Thumbs.db
 .env
 .env.*
 *.pem
+
+# Built Custom UI (rebuilt by npm run build in ui/)
+static/app/build/

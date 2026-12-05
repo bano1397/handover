@@ -95,3 +95,25 @@ export async function runScan(
     throw e;
   }
 }
+
+/** Re-runs the scan for a failed or stuck handover. */
+export async function rescan(store: Store, id: string, actor: string, enqueue: (id: string) => Promise<void>) {
+  const h = await store.getHandover(id);
+  if (!h) throw new Error('Handover not found.');
+  if (h.status === 'closed') throw new Error('This handover is closed.');
+  const stuck = h.status === 'scanning' && Date.now() - Date.parse(h.scan?.startedAt ?? h.createdAt) > 20 * 60_000;
+  if (h.status === 'scanning' && !stuck) throw new Error('The scan is still running.');
+  const now = new Date().toISOString();
+  await store.updateHandover(id, (x) => ({ ...x, status: 'scanning', scan: { startedAt: now, step: 'queued' } }));
+  await store.audit(id, actor, 'rescan-requested', { previous: h.status });
+  await enqueue(id);
+}
+
+/** Closes a handover and deletes its stored data, keeping only the record and audit log. */
+export async function closeHandover(store: Store, id: string, actor: string) {
+  const h = await store.getHandover(id);
+  if (!h) throw new Error('Handover not found.');
+  await store.purgeData(id);
+  await store.updateHandover(id, (x) => ({ ...x, status: 'closed' }));
+  await store.audit(id, actor, 'closed', { dataDeleted: true });
+}

@@ -149,6 +149,14 @@ export class Store {
     }
   }
 
+  /** Deletes the stored data of a handover (snapshot, analysis, changes, choices). The audit log stays. */
+  async purgeData(id: string) {
+    await this.deleteSnapshot(id);
+    for (const prefix of [`risk:${id}:`, `chg:${id}:`]) for (const r of await this.kv.list(prefix)) await this.kv.delete(r.key);
+    await this.kv.delete(`analysis:${id}`);
+    await this.kv.delete(`choices:${id}`);
+  }
+
   /** A simple lease so two executions of one handover never run at once. */
   async tryLock(name: string, ttlMs = 15 * 60_000): Promise<boolean> {
     const key = `lock:${name}`;

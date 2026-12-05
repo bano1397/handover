@@ -91,3 +91,30 @@ describe('scan lifecycle', () => {
     expect((await store.getAudit(h.id)).map((e) => e.event)).toContain('scan-failed');
   });
 });
+
+describe('rescan and close', () => {
+  it('close deletes stored data but keeps the record and audit log', async () => {
+    const { closeHandover } = await import('../src/scan/service');
+    const store = new Store(new MemoryKV());
+    await store.saveHandover({ id: 'h9', subjectAccountId: 's', subjectName: 'S', mode: 'exit', effectiveDate: '2026-12-10', status: 'ready', createdBy: 'm', createdAt: 't' });
+    await store.saveSnapshot('h9', [item(1)]);
+    await store.saveChoices('h9', { '*': { accountId: 'b', name: 'B' } });
+    await closeHandover(store, 'h9', 'm');
+    expect(await store.getSnapshot('h9')).toEqual([]);
+    expect(await store.getChoices('h9')).toEqual({});
+    expect((await store.getHandover('h9'))!.status).toBe('closed');
+    expect((await store.getAudit('h9')).map((e) => e.event)).toEqual(['closed']);
+  });
+
+  it('rescan refuses a scan that is still running and requeues a stuck one', async () => {
+    const { rescan } = await import('../src/scan/service');
+    const store = new Store(new MemoryKV());
+    const base = { subjectAccountId: 's', subjectName: 'S', mode: 'exit' as const, effectiveDate: '2026-12-10', status: 'scanning' as const, createdBy: 'm', createdAt: 't' };
+    await store.saveHandover({ ...base, id: 'fresh', scan: { startedAt: new Date().toISOString() } });
+    await store.saveHandover({ ...base, id: 'old', scan: { startedAt: '2026-01-01T00:00:00Z' } });
+    const queued: string[] = [];
+    await expect(rescan(store, 'fresh', 'm', async (id) => { queued.push(id); })).rejects.toThrow(/still running/);
+    await rescan(store, 'old', 'm', async (id) => { queued.push(id); });
+    expect(queued).toEqual(['old']);
+  });
+});
