@@ -172,6 +172,7 @@ function DetailView({ id, onClosed }: { id: string; onClosed: () => void }) {
   }, [d?.handover.status, load]);
   const byRef = useMemo(() => new Map((d?.items ?? []).map((i) => [i.ref, i])), [d]);
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     setError(undefined);
@@ -192,7 +193,11 @@ function DetailView({ id, onClosed }: { id: string; onClosed: () => void }) {
         <div className="row">
           {(h.status === 'failed' || h.status === 'ready' || stuck) && <button disabled={busy} onClick={() => act(() => api.rescan(id))}>Re-scan</button>}
           {h.status !== 'closed' && (
-            <button disabled={busy} onClick={() => { if (window.confirm('Close this handover and delete its stored scan data? The audit log is kept.')) void act(async () => { await api.close(id); onClosed(); }); }}>Close and delete data</button>
+            confirming
+              ? <><span className="muted">Delete stored data? The audit log is kept.</span>
+                  <button className="primary" disabled={busy} onClick={() => void act(async () => { await api.close(id); onClosed(); })}>Yes, close and delete</button>
+                  <button disabled={busy} onClick={() => setConfirming(false)}>Keep</button></>
+              : <button disabled={busy} onClick={() => setConfirming(true)}>Close and delete data</button>
           )}
         </div>
       </div>
