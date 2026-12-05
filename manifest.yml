@@ -20,6 +20,9 @@ modules:
         - get-handover-status
         - find-knowledge-gaps
         - recommend-successors
+        - propose-changes
+        - draft-transition-plan
+        - get-transition-plan
   action:
     - key: find-person
       name: Find person
@@ -112,6 +115,64 @@ modules:
           type: string
           required: false
           description: The handover id; the latest handover if empty
+    - key: propose-changes
+      name: Propose changes
+      function: propose-changes-fn
+      actionVerb: CREATE
+      description: Chooses a successor for an area (or '*' for all areas) and queues the resulting reassignments and filter owner changes for approval. Changes nothing in Jira; the manager approves and applies them in the Handover app.
+      inputs:
+        handoverId:
+          title: Handover ID
+          type: string
+          required: false
+          description: The handover id; the latest finished handover if empty
+        area:
+          title: Area
+          type: string
+          required: false
+          description: Project key or space key, or '*' for every area without its own choice
+        successorAccountId:
+          title: Successor account ID
+          type: string
+          required: true
+          description: Account id of the chosen successor (from Recommend successors or Find person)
+        successorName:
+          title: Successor name
+          type: string
+          required: true
+          description: Display name of the chosen successor
+    - key: draft-transition-plan
+      name: Draft transition plan
+      function: plan-draft-fn
+      actionVerb: CREATE
+      description: Creates or updates the handover plan page in a Confluence space, built from the stored scan, with an optional AI summary section.
+      inputs:
+        handoverId:
+          title: Handover ID
+          type: string
+          required: false
+          description: The handover id; the latest finished handover if empty
+        spaceKey:
+          title: Space key
+          type: string
+          required: true
+          description: Key of the Confluence space for the plan page
+        aiSummary:
+          title: AI summary
+          type: string
+          required: false
+          description: A short plain-text summary written only from facts returned by the other actions
+    - key: get-transition-plan
+      name: Get transition plan
+      function: plan-get-fn
+      actionVerb: GET
+      description: Returns the plan page link, chosen successors and the counts of proposed, approved, executed and failed changes.
+      inputs:
+        handoverId:
+          title: Handover ID
+          type: string
+          required: false
+          description: The handover id; the latest finished handover if empty
   consumer:
     - key: scan-consumer
       queue: scan-queue
@@ -126,6 +187,12 @@ modules:
       handler: actions/agent.findKnowledgeGaps
     - key: recommend-successors-fn
       handler: actions/agent.recommendSuccessors
+    - key: propose-changes-fn
+      handler: actions/agent.proposeChangesAction
+    - key: plan-draft-fn
+      handler: actions/agent.draftTransitionPlan
+    - key: plan-get-fn
+      handler: actions/agent.getTransitionPlan
     - key: get-handover-status-fn
       handler: actions/agent.getHandoverStatus
     - key: resolver
@@ -163,6 +230,8 @@ permissions:
       allowImpersonation: true
     read:graph:page:confluence:
       allowImpersonation: true
+    write:jira-work: {}
+    write:page:confluence: {}
     storage:app: {}
 app:
   runtime:

@@ -2,7 +2,8 @@
 import Resolver from '@forge/resolver';
 import { Queue } from '@forge/events';
 import { getJson } from './collectors/http';
-import { confluenceAsAccount, jiraAsAccount, jiraAsUser, teamsLookup } from './platform/forge';
+import { confluenceAsAccount, confluenceAsUser, confluenceWriteAsUser, jiraAsAccount, jiraAsUser, jiraWriteAsUser, teamsLookup } from './platform/forge';
+import { chooseSuccessor, decideChanges, executeApproved, proposeHandBackChanges, refreshProposals, writePlanPage } from './scan/changes';
 import { forgeKV } from './platform/kvs';
 import { Store } from './store/store';
 import { runScan, startHandover } from './scan/service';
@@ -38,6 +39,26 @@ resolver.define('getHandover', async ({ payload }) => {
   const items = h.status === 'ready' ? await store.getSnapshot(id) : [];
   const analysis = h.status === 'ready' ? await store.getAnalysis(id) : undefined;
   return { handover: h, analysis, items, summary: summarize({ items, hidden: h.scan?.hidden ?? 0, warnings: h.scan?.warnings ?? [] }) };
+});
+
+resolver.define('getChanges', async ({ payload }) => {
+  const id = (payload as any).id as string;
+  return { changes: await store.getChanges(id), choices: await store.getChoices(id) };
+});
+resolver.define('refreshChanges', async ({ payload }) => refreshProposals(store, (payload as any).id));
+resolver.define('chooseSuccessor', async ({ payload, context }) => {
+  const p = payload as any;
+  return chooseSuccessor(store, p.id, p.area, p.choice ?? null, context.accountId);
+});
+resolver.define('decideChanges', async ({ payload, context }) => {
+  const p = payload as any;
+  return decideChanges(store, p.id, p.ids === 'all' ? 'all' : p.ids, p.decision, context.accountId);
+});
+resolver.define('executeApproved', async ({ payload, context }) => executeApproved(store, (payload as any).id, jiraWriteAsUser, context.accountId));
+resolver.define('proposeHandBack', async ({ payload, context }) => proposeHandBackChanges(store, (payload as any).id, context.accountId));
+resolver.define('writePlanPage', async ({ payload, context }) => {
+  const p = payload as any;
+  return writePlanPage(store, p.id, { confluenceRead: confluenceAsUser, confluenceWrite: confluenceWriteAsUser, siteUrl: await siteUrl(), actor: context.accountId, spaceKey: p.spaceKey });
 });
 
 resolver.define('getAudit', async ({ payload }) => store.getAudit((payload as any).id));

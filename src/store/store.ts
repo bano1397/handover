@@ -2,6 +2,7 @@
 // Uses Forge KVS through a small interface so tests can use an in-memory map.
 import { Item, Mode } from '../domain/types';
 import type { Analysis } from '../scan/analyze';
+import type { Choices, ProposedChange } from '../engine/plan';
 
 export interface KeyValue {
   get<T>(key: string): Promise<T | undefined>;
@@ -23,6 +24,7 @@ export interface Handover {
   status: HandoverStatus;
   createdBy: string;
   createdAt: string;
+  planPage?: { id: string; url: string; spaceKey: string; version: number; writtenAt: string };
   scan?: {
     startedAt: string;
     finishedAt?: string;
@@ -65,6 +67,7 @@ export function chunkItems<T>(items: T[], maxBytes = CHUNK_BYTES): T[][] {
   return chunks;
 }
 
+let auditSeq = 0;
 const pad = (n: number) => String(n).padStart(4, '0');
 
 export class Store {
@@ -125,11 +128,47 @@ export class Store {
     return { ...rest, risks: rows.flatMap((r) => r.value) };
   }
 
+  async getChoices(id: string): Promise<Choices> {
+    return (await this.kv.get<Choices>(`choices:${id}`)) ?? {};
+  }
+
+  async saveChoices(id: string, c: Choices) {
+    await this.kv.set(`choices:${id}`, c);
+  }
+
+  async getChanges(id: string): Promise<ProposedChange[]> {
+    const rows = await this.kv.list<ProposedChange[]>(`chg:${id}:`);
+    return rows.flatMap((r) => r.value);
+  }
+
+  async saveChanges(id: string, changes: ProposedChange[]) {
+    const chunks = chunkItems(changes);
+    for (let i = 0; i < chunks.length; i++) await this.kv.set(`chg:${id}:${pad(i)}`, chunks[i]);
+    for (const r of await this.kv.list(`chg:${id}:`)) {
+      if (Number(r.key.split(':').pop()) >= chunks.length) await this.kv.delete(r.key);
+    }
+  }
+
+  /** A simple lease so two executions of one handover never run at once. */
+  async tryLock(name: string, ttlMs = 15 * 60_000): Promise<boolean> {
+    const key = `lock:${name}`;
+    const held = await this.kv.get<{ until: number }>(key);
+    if (held && held.until > Date.now()) return false;
+    await this.kv.set(key, { until: Date.now() + ttlMs });
+    return true;
+  }
+
+  async unlock(name: string) {
+    await this.kv.delete(`lock:${name}`);
+  }
+
   async audit(handoverId: string, actorAccountId: string, event: string, details?: Record<string, unknown>) {
     const ts = this.clock();
     const entry: AuditEntry = { ts, actorAccountId, handoverId, event, details };
-    // Key sorts by time; random suffix keeps two events in the same millisecond apart. Never overwritten.
-    await this.kv.set(`audit:${handoverId}:${ts}:${Math.random().toString(36).slice(2, 8)}`, entry);
+    // Key sorts by time, then by a per-process sequence (same-millisecond events stay in order),
+    // then a random suffix so two processes never overwrite each other.
+    auditSeq = (auditSeq + 1) % 1_000_000;
+    await this.kv.set(`audit:${handoverId}:${ts}:${String(auditSeq).padStart(6, '0')}${Math.random().toString(36).slice(2, 6)}`, entry);
     return entry;
   }
 

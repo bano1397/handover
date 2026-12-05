@@ -61,6 +61,7 @@ export async function getResponsibilities(payload: { accountId?: string; name?: 
 import { Queue } from '@forge/events';
 import { forgeKV } from '../platform/kvs';
 import { Store } from '../store/store';
+import { withoutChosenLeads } from '../engine/plan';
 import { startHandover as startHandoverService } from '../scan/service';
 
 const store = new Store(forgeKV);
@@ -125,7 +126,8 @@ async function readyHandover(handoverId?: string) {
 export async function findKnowledgeGaps(payload: { handoverId?: string }) {
   const r = await readyHandover(payload?.handoverId);
   if ('error' in r) return r;
-  const { h, a, cite } = r;
+  const { h, cite } = r;
+  const a = { ...r.a, risks: withoutChosenLeads(r.a.risks, await store.getSnapshot(h.id), await store.getChoices(h.id)) };
   const counts = { high: 0, medium: 0, low: 0 } as Record<string, number>;
   for (const x of a.risks) counts[x.severity]++;
   return {
@@ -159,4 +161,66 @@ export async function recommendSuccessors(payload: { handoverId?: string }) {
       })),
     })),
   };
+}
+
+// ---- Plan and change queue (writes need confirmation in Rovo; execution only in the app) ----
+import { chooseSuccessor, refreshProposals, writePlanPage } from '../scan/changes';
+import { confluenceWriteAsUser } from '../platform/forge';
+
+async function latestReadyId(handoverId?: string) {
+  if (handoverId) return handoverId;
+  const h = (await store.listHandovers()).find((x) => x.status === 'ready');
+  if (!h) throw new Error('No finished handover yet.');
+  return h.id;
+}
+
+export async function proposeChangesAction(payload: { handoverId?: string; area?: string; successorAccountId: string; successorName: string }, context: any) {
+  try {
+    const id = await latestReadyId(payload?.handoverId);
+    const actor = context?.principal?.accountId ?? context?.accountId;
+    const changes = await chooseSuccessor(store, id, payload.area?.trim() || '*', { accountId: payload.successorAccountId, name: payload.successorName }, actor);
+    const auto = changes.filter((c) => c.kind !== 'manual' && c.status === 'proposed');
+    return {
+      handoverId: id,
+      queued: auto.length,
+      manualTasks: changes.filter((c) => c.kind === 'manual').length,
+      note: 'Changes are only queued. Nothing has changed in Jira. The manager approves and applies them on the Handover page in Jira (Apps > Handover).',
+      sample: auto.slice(0, 10).map((c) => ({ title: c.title, url: c.url, change: c.kind, to: c.to?.name })),
+    };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export async function draftTransitionPlan(payload: { handoverId?: string; spaceKey: string; aiSummary?: string }, context: any) {
+  try {
+    const id = await latestReadyId(payload?.handoverId);
+    const actor = context?.principal?.accountId ?? context?.accountId;
+    const r = await writePlanPage(store, id, {
+      confluenceRead: confluenceAsUser, confluenceWrite: confluenceWriteAsUser, siteUrl: await siteUrl(), actor,
+      spaceKey: payload.spaceKey.trim(), aiSummary: payload.aiSummary,
+    });
+    return { handoverId: id, ...r, note: r.version > 1 ? 'The existing plan page was updated.' : 'The plan page was created.' };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export async function getTransitionPlan(payload: { handoverId?: string }) {
+  try {
+    const id = await latestReadyId(payload?.handoverId);
+    const h = await store.getHandover(id);
+    const changes = await refreshProposals(store, id);
+    const count = (k: string) => changes.filter((c) => c.status === k).length;
+    return {
+      handoverId: id,
+      subject: h?.subjectName,
+      planPage: h?.planPage ?? null,
+      choices: await store.getChoices(id),
+      changes: { proposed: count('proposed'), approved: count('approved'), rejected: count('rejected'), executed: count('executed'), failed: count('failed'), manual: count('manual') },
+      failures: changes.filter((c) => c.status === 'failed').slice(0, 10).map((c) => ({ title: c.title, url: c.url, reason: c.result })),
+    };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
 }

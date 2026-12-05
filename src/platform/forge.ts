@@ -41,3 +41,14 @@ export function teamsLookup(actorAccountId: string) {
     return out;
   };
 }
+
+/** Writers for approved changes. Always the live user, never impersonation. */
+const jsonInit = (method: string, body: unknown) => ({
+  method,
+  headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+export const jiraWriteAsUser = (method: 'PUT' | 'POST', path: string, body: unknown) =>
+  api.asUser().requestJira(assumeTrustedRoute(path), jsonInit(method, body)) as any;
+export const confluenceWriteAsUser = (method: 'PUT' | 'POST', path: string, body: unknown) =>
+  api.asUser().requestConfluence(assumeTrustedRoute(path), jsonInit(method, body)) as any;
