@@ -80,7 +80,9 @@ export async function collectIssues(
   const now = (opts.now ?? (() => new Date().toISOString()))();
   // Open work is what matters most; closed work is still useful evidence, so we read recent closed work too.
   const queries: Array<{ role: Role; jql: string }> = [
-    { role: 'assignee', jql: `assignee = "${accountId}" ORDER BY priority DESC, updated DESC` },
+    // Open assigned work first, in its own query, so finished issues can never push it past the cap.
+    { role: 'assignee', jql: `assignee = "${accountId}" AND statusCategory != Done ORDER BY priority DESC, updated DESC` },
+    { role: 'assignee', jql: `assignee = "${accountId}" AND statusCategory = Done ORDER BY updated DESC` },
     { role: 'reporter', jql: `reporter = "${accountId}" AND statusCategory != Done ORDER BY updated DESC` },
     { role: 'watcher', jql: `watcher = "${accountId}" AND statusCategory != Done ORDER BY updated DESC` },
   ];
@@ -90,7 +92,7 @@ export async function collectIssues(
     try {
       const { issues, capped } = await searchIssues(fetcher, jql, cap);
       r.items = issues.map((raw) => issueItem(raw, role, opts.siteUrl, now));
-      if (capped) r.warnings.push(`Only the first ${cap} issues were read for role "${role}".`);
+      if (capped) r.warnings.push(`Only the first ${cap} ${jql.includes('!= Done') ? 'open' : jql.includes('= Done') ? 'finished' : ''} issues were read for role "${role}".`.replace('  ', ' '));
     } catch (e) {
       if (isHiddenStatus(e)) r.hidden += 1;
       else throw e;

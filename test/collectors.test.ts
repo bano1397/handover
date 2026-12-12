@@ -82,6 +82,18 @@ describe('collectIssues', () => {
     expect(log.every((p) => p.startsWith('/rest/api/3/search/jql'))).toBe(true);
   });
 
+  it('reads open assigned work in its own query, so many finished issues cannot push it past the cap', async () => {
+    const f = fakeFetcher([
+      [/statusCategory%20%3D%20Done|statusCategory = Done/, () => ({ body: { issues: [issue('OLD-1'), issue('OLD-2')], nextPageToken: 'more', isLast: false } })],
+      [/jql=assignee/, () => ({ body: { issues: [issue('LIVE-1'), issue('LIVE-2')], nextPageToken: 'more', isLast: false } })],
+      [/jql=(reporter|watcher)/, () => ({ body: { issues: [], isLast: true } })],
+    ]);
+    const r = await collectIssues(f, ME, { siteUrl: SITE, now: NOW, maxIssuesPerQuery: 2 });
+    expect(r.items.map((i) => i.key)).toContain('LIVE-1');
+    expect(r.warnings.join(' ')).toMatch(/first 2 finished issues/);
+    expect(r.warnings.join(' ')).toMatch(/first 2 open issues/);
+  });
+
   it('marks done issues as not open and records links', async () => {
     const done = issue('OPS-9', {
       status: { name: 'Done', statusCategory: { key: 'done' } },

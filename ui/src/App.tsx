@@ -8,7 +8,8 @@ type Tab = 'overview' | 'inventory' | 'risks' | 'successors' | 'changes' | 'audi
 
 const MAX_SCORE = 3 * 10 + 2 * 5 + 2 + 1;
 const today = () => new Date().toISOString().slice(0, 10);
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const errText = (e: unknown) =>
+  (e instanceof Error ? e.message : String(e)).replace(/^There was an error invoking the function\s*-\s*/i, '');
 
 function Ext({ href, children }: { href?: string; children: React.ReactNode }) {
   if (!href) return <>{children}</>;
