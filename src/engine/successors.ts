@@ -60,12 +60,12 @@ export const isAutomationName = (name: string) => /(^|[\s_\-.])bot($|[\s_\-.])|a
 
 /** "Platform, Design (Teamwork Graph)" when names are known, else a count. */
 export function teamDetail(overlap: string[], names?: Record<string, string>): string {
-  if (overlap.length === 0) return 'No shared team (Teamwork Graph)';
+  if (overlap.length === 0) return 'none in Teamwork Graph';
   const named = overlap.map((t) => names?.[t]).filter((n): n is string => !!n);
-  if (named.length === 0) return `${overlap.length} shared team(s) (Teamwork Graph)`;
+  if (named.length === 0) return `${overlap.length} shared team(s), from Teamwork Graph`;
   const shown = named.slice(0, 2).join(', ');
   const more = overlap.length - Math.min(named.length, 2);
-  return `${shown}${more > 0 ? ` and ${more} more` : ''} (Teamwork Graph)`;
+  return `${shown}${more > 0 ? ` and ${more} more` : ''}, from Teamwork Graph`;
 }
 
 export function scoreArea(input: SuccessorInput, area: AreaSignals, top = 3): Candidate[] {
