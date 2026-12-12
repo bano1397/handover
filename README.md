@@ -37,7 +37,7 @@ Handover is an Atlassian Forge app for when someone leaves, goes on leave or cha
      - In leave mode, **Propose hand-back** returns only what the app moved.
    - **Audit:** every step, with who did it and when.
 6. Optional, **Rovo**: open Rovo Chat, choose **Handover Agent** and ask "What would we lose if someone on my team left?".
-7. Optional, **MCP**: the read-only tools are exposed through the Atlassian MCP server. See `skills/handover-mcp/SKILL.md`.
+7. Optional, **MCP**: an admin turns on *Expose tools to MCP-compatible apps* for Handover (Atlassian Administration > Apps > Sites > your site > Connected apps > handover > Details). Then add `https://mcp.atlassian.com/forge/fa4c2d16-3b12-48b3-af8a-7f59b4bd6702` to any MCP client and sign in. See `skills/handover-mcp/SKILL.md`.
 8. To clean up, use **Close and delete data** on a handover, or uninstall the app.
 
 Nothing changes in Jira or Confluence until you approve it.

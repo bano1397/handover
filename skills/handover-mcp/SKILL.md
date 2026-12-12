@@ -5,6 +5,12 @@ description: Answers "what would we lose if this person left?" from any MCP clie
 
 This skill is for MCP clients outside Rovo (for example an IDE or desktop assistant) that are connected to the Atlassian MCP server with the Handover app installed. Every tool here is read-only. Nothing in Jira or Confluence changes.
 
+## Connect
+
+1. A site or org admin turns on **Expose tools to MCP-compatible apps** in Atlassian Administration: Apps > Sites > your site > Connected apps > handover > Details > Tools. Turn it on for every Handover row (the app is listed once per Atlassian app it is installed in).
+2. Add this server to your MCP client (streamable HTTP): `https://mcp.atlassian.com/forge/fa4c2d16-3b12-48b3-af8a-7f59b4bd6702`
+3. Sign in when the client asks, pick your site and accept. The client then lists the 6 tools below.
+
 ## Steps
 
 1. **Find the person.** Call `find-person` with the name. If more than one person matches, list them and ask which one. Never guess.
