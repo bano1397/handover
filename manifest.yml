@@ -265,3 +265,10 @@ app:
     memoryMB: 512
     architecture: arm64
   id: ari:cloud:ecosystem::app/fa4c2d16-3b12-48b3-af8a-7f59b4bd6702
+  rovo:
+    tag: handover
+    description: Find what a person owns in Jira and Confluence before they leave, with risks and successors
+    keywords:
+      - offboarding
+      - handover
+      - succession

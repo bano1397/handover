@@ -16,7 +16,7 @@ export interface Handover {
   planPage?: { id: string; url: string; spaceKey: string; version: number; writtenAt: string };
   scan?: { startedAt: string; finishedAt?: string; step?: string; total?: number; hidden?: number; warnings?: string[]; risks?: number; error?: string };
 }
-export interface Risk { id: string; rule: string; name: string; severity: 'high' | 'medium' | 'low'; itemRefs: string[]; explanation: string }
+export interface Risk { id: string; rule: string; name: string; severity: 'high' | 'medium' | 'low'; itemRefs: string[]; explanation: string; why?: string }
 export interface RuleStatus { rule: string; name: string; evaluated: boolean; note?: string }
 export interface Line { label: string; points: number; itemRefs: string[]; detail?: string }
 export interface Candidate { area: string; accountId: string; name: string; score: number; breakdown: Line[]; openAssigned: number; source: string }
@@ -43,7 +43,7 @@ export const api = {
   refresh: (id: string) => invoke<Change[]>('refreshChanges', { id }),
   choose: (id: string, area: string, choice: { accountId: string; name: string } | null) => invoke<Change[]>('chooseSuccessor', { id, area, choice }),
   decide: (id: string, ids: string[] | 'all', decision: 'approve' | 'reject') => invoke<{ decided: number }>('decideChanges', { id, ids, decision }),
-  execute: (id: string) => invoke<{ executed: number; failed: number; remaining: number }>('executeApproved', { id }),
+  execute: (id: string, comment = false) => invoke<{ executed: number; failed: number; remaining: number }>('executeApproved', { id, comment }),
   handBack: (id: string) => invoke<Change[]>('proposeHandBack', { id }),
   writePlan: (id: string, spaceKey: string) => invoke<{ url: string; version: number }>('writePlanPage', { id, spaceKey }),
   rescan: (id: string) => invoke<void>('rescan', { id }),

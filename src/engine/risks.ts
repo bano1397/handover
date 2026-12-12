@@ -13,6 +13,8 @@ export interface Risk {
   itemRefs: string[];
   kind: 'inferred';
   explanation: string;
+  /** One plain sentence on why this matters to the team. */
+  why?: string;
 }
 
 export interface RuleStatus {
@@ -29,14 +31,14 @@ export interface RiskContext {
   successorChosenAreas?: string[];
 }
 
-export const RULES: Record<RuleId, { name: string; severity: Severity }> = {
-  R1: { name: 'Sole knowledge holder', severity: 'high' },
-  R2: { name: 'Orphaned open work', severity: 'high' },
-  R3: { name: 'Stuck approval', severity: 'high' },
-  R4: { name: 'Sole lead', severity: 'medium' },
-  R5: { name: 'Untransferable item', severity: 'medium' },
-  R6: { name: 'Undocumented work', severity: 'low' },
-  R7: { name: 'Watched-only knowledge', severity: 'low' },
+export const RULES: Record<RuleId, { name: string; severity: Severity; why: string }> = {
+  R1: { name: 'Sole knowledge holder', severity: 'high', why: 'If nobody else has worked on this, the knowledge leaves with the person and the team has to rediscover it.' },
+  R2: { name: 'Orphaned open work', severity: 'high', why: 'Open work with no owner stops moving, and nobody is told when it is late.' },
+  R3: { name: 'Stuck approval', severity: 'high', why: 'Requests waiting for this person cannot go ahead until someone else can approve them.' },
+  R4: { name: 'Sole lead', severity: 'medium', why: 'New issues and questions in this area keep going to someone who is no longer there.' },
+  R5: { name: 'Untransferable item', severity: 'medium', why: 'Some items cannot be moved by the app, so they need a manual step or they stay with the person.' },
+  R6: { name: 'Undocumented work', severity: 'low', why: 'Work without a linked page is hard for a successor to understand and pick up.' },
+  R7: { name: 'Watched-only knowledge', severity: 'low', why: 'Updates the person was quietly following will stop reaching anyone.' },
 };
 
 const SEVERITY_ORDER: Record<Severity, number> = { high: 0, medium: 1, low: 2 };
@@ -48,7 +50,7 @@ export function evaluateRisks(items: Item[], ctx: RiskContext): { risks: Risk[];
   const me = ctx.subjectAccountId;
   const risks: Risk[] = [];
   const add = (rule: RuleId, refs: string[], explanation: string) =>
-    risks.push({ id: `${rule}:${refs[0]}`, rule, name: RULES[rule].name, severity: RULES[rule].severity, itemRefs: refs, kind: 'inferred', explanation });
+    risks.push({ id: `${rule}:${refs[0]}`, rule, name: RULES[rule].name, severity: RULES[rule].severity, itemRefs: refs, kind: 'inferred', explanation, why: RULES[rule].why });
 
   const pages = items.filter((i) => i.type === 'page');
   const openIssues = items.filter((i) => i.type === 'issue' && i.open);

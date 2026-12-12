@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { router } from '@forge/bridge';
 import { api, AuditEntry, Candidate, Change, Choices, Detail, Handover, Item, Mode, Person, Risk } from './api';
+import { checklistCsv } from './checklist';
 
 type Route = { view: 'home' } | { view: 'start' } | { view: 'detail'; id: string };
 type Tab = 'overview' | 'inventory' | 'risks' | 'successors' | 'changes' | 'audit';
@@ -330,6 +331,7 @@ function Risks({ d, byRef }: { d: Detail; byRef: Map<string, Item> }) {
         <article key={r.id} className={`card inferred sev-${r.severity}`}>
           <p><span className={`sev ${r.severity}`}>{r.severity}</span> <strong>{r.rule} {r.name}</strong></p>
           <p>{r.explanation}</p>
+          {r.why && <p className="why"><strong>Why it matters:</strong> {r.why}</p>}
           <p className="muted">Evidence: <Evidence refs={r.itemRefs} byRef={byRef} /></p>
         </article>
       ))}
@@ -414,6 +416,8 @@ function Changes({ d, onChange }: { d: Detail; onChange: () => void }) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [space, setSpace] = useState(d.handover.planPage?.spaceKey ?? '');
+  const [showCsv, setShowCsv] = useState(false);
+  const [comment, setComment] = useState(false);
   const reload = useCallback(() => api.refresh(id).then(setChanges).catch((e) => setError(errText(e))), [id]);
   useEffect(() => { void reload(); }, [reload]);
 
@@ -434,7 +438,7 @@ function Changes({ d, onChange }: { d: Detail; onChange: () => void }) {
       let done = 0;
       let failed = 0;
       for (let guard = 0; guard < 200; guard++) {
-        const r = await api.execute(id);
+        const r = await api.execute(id, comment);
         done += r.executed;
         failed += r.failed;
         setMsg(`Applying… ${done} done, ${failed} failed, ${r.remaining} left.`);
@@ -481,6 +485,7 @@ function Changes({ d, onChange }: { d: Detail; onChange: () => void }) {
           <button className="primary" disabled={busy || count('approved') === 0} onClick={apply}>Apply approved changes ({count('approved')})</button>
           {d.handover.mode === 'leave' && <button disabled={busy} onClick={() => run(async () => { const r = await api.handBack(id); setMsg(`${r.length} hand-back change(s) proposed.`); })}>Propose hand-back</button>}
         </div>
+        <label className="check"><input type="checkbox" checked={comment} onChange={(e) => setComment(e.target.checked)} /> Add a comment to each reassigned issue, so the new owner knows why</label>
         <p className="muted">Nothing changes in Jira until you approve and apply. Changes run as you, with your permissions.</p>
         <label>Show
           <select value={filter} onChange={(e) => { setFilter(e.target.value as typeof filter); setSelected(new Set()); }}>
@@ -502,6 +507,16 @@ function Changes({ d, onChange }: { d: Detail; onChange: () => void }) {
           </tbody>
         </table>
         {shown.length > 200 && <p className="muted">Showing 200 of {shown.length}.</p>}
+        <div className="row">
+          <button disabled={changes.length === 0} onClick={() => setShowCsv((v) => !v)}>{showCsv ? 'Hide checklist' : 'Export checklist (CSV)'}</button>
+          {showCsv && (
+            <button onClick={() => {
+              const text = checklistCsv(changes);
+              navigator.clipboard?.writeText(text).then(() => setMsg('Checklist copied. Paste it into a sheet or a ticket.'), () => setMsg('Select the text below and copy it.'));
+            }}>Copy</button>
+          )}
+        </div>
+        {showCsv && <textarea className="csv" readOnly rows={8} value={checklistCsv(changes)} onFocus={(e) => e.currentTarget.select()} aria-label="Checklist as CSV" />}
       </section>
     </div>
   );

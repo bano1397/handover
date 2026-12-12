@@ -187,3 +187,24 @@ describe('teamDetail', () => {
     expect(teamDetail(['t1', 't2', 't3'], { t1: 'Platform', t2: 'Design', t3: 'Ops' })).toBe('Platform, Design and 1 more, from Teamwork Graph');
   });
 });
+
+describe('risk explanations', () => {
+  it('every rule has a plain "why it matters" line', async () => {
+    const { RULES } = await import('../src/engine/risks');
+    for (const r of Object.values(RULES)) expect(r.why.length).toBeGreaterThan(20);
+  });
+});
+
+describe('checklist CSV', () => {
+  it('escapes commas and quotes, one row per change', async () => {
+    const { checklistCsv } = await import('../ui/src/checklist');
+    const csv = checklistCsv([
+      { itemRef: 'issue:OPS-1', title: 'Fix "login", fast', url: 'https://s/OPS-1', kind: 'reassign', to: { name: 'Bob' }, status: 'proposed' },
+      { itemRef: 'page:9', title: 'Runbook', url: 'https://s/p/9', kind: 'manual', task: 'Change the page owner', status: 'manual' },
+    ]);
+    const lines = csv.split('\n');
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toBe('OPS-1,"Fix ""login"", fast",Reassign issue,Bob,proposed,,https://s/OPS-1');
+    expect(lines[2]).toBe('9,Runbook,Change the page owner,,manual,,https://s/p/9');
+  });
+});

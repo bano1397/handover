@@ -100,6 +100,32 @@ describe('approval and execution', () => {
     expect(events).toEqual(['successor-chosen', 'rejected', 'approved', 'failed', 'executed']);
   });
 
+  it('adds a comment after a successful reassignment only when asked, and a failed comment keeps the change done', async () => {
+    const { store, calls } = await setup();
+    const jira: Writer = async (method, path, body) => {
+      calls.push(`${method} ${path} ${JSON.stringify(body)}`);
+      if (path.endsWith('/comment')) return { status: 403, ok: false, json: async () => ({ errorMessages: ['No permission to comment.'] }) };
+      return { status: 204, ok: true, json: async () => ({}) };
+    };
+    await chooseSuccessor(store, 'h1', '*', BOB, 'm');
+    await decideChanges(store, 'h1', ['reassign:issue:OPS-1'], 'approve', 'm');
+    const r = await executeApproved(store, 'h1', jira, 'm', Infinity, { comment: true });
+    expect(r).toMatchObject({ executed: 1, failed: 0 });
+    const comment = calls.find((c) => c.startsWith('POST /rest/api/3/issue/OPS-1/comment'));
+    expect(comment).toContain('Reassigned to Bob as part of the handover for Me.');
+    const done = (await store.getChanges('h1')).find((c) => c.id === 'reassign:issue:OPS-1')!;
+    expect(done.status).toBe('executed');
+    expect(done.result).toContain('comment not added: No permission to comment.');
+  });
+
+  it('adds no comment unless asked', async () => {
+    const { store, calls, jira } = await setup();
+    await chooseSuccessor(store, 'h1', '*', BOB, 'm');
+    await decideChanges(store, 'h1', ['reassign:issue:OPS-1'], 'approve', 'm');
+    await executeApproved(store, 'h1', jira, 'm');
+    expect(calls.some((c) => c.includes('/comment'))).toBe(false);
+  });
+
   it('refuses the leaving person as successor and refuses a parallel run', async () => {
     const { store, jira } = await setup();
     await expect(chooseSuccessor(store, 'h1', '*', { accountId: ME, name: 'Me' }, 'm')).rejects.toThrow(/cannot be the person/);

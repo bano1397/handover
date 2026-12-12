@@ -59,7 +59,7 @@ resolver.define('decideChanges', async ({ payload, context }) => {
 });
 // The UI calls this repeatedly: each call applies a small batch so it stays inside the resolver time limit.
 resolver.define('executeApproved', async ({ payload, context }) => {
-  const r = await executeApproved(store, (payload as any).id, jiraWriteAsUser, context.accountId, 12);
+  const r = await executeApproved(store, (payload as any).id, jiraWriteAsUser, context.accountId, 12, { comment: (payload as any).comment === true });
   return { executed: r.executed, failed: r.failed, remaining: r.remaining };
 });
 resolver.define('searchPeople', async ({ payload }) => {

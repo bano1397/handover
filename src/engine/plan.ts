@@ -1,6 +1,6 @@
 // Proposed changes and the transition plan page. Pure: snapshot + choices in, changes/page out.
 import { Item } from '../domain/types';
-import { Risk } from './risks';
+import { Risk, RULES } from './risks';
 
 export interface SuccessorChoice {
   accountId: string;
@@ -167,7 +167,7 @@ export function renderPlanPage(p: PlanInput): { title: string; body: string } {
     for (const r of p.risks.slice(0, 60)) {
       const ev = r.itemRefs.slice(0, 5).map((ref) => byRef.get(ref)).filter(Boolean).map((i) => link(i!.url, i!.key ?? i!.title));
       const more = r.itemRefs.length > 5 ? ` and ${r.itemRefs.length - 5} more` : '';
-      parts.push(`<li><strong>${esc(r.severity.toUpperCase())} ${esc(r.rule)} ${esc(r.name)}:</strong> ${esc(r.explanation)} Evidence: ${ev.join(', ')}${more}</li>`);
+      parts.push(`<li><strong>${esc(r.severity.toUpperCase())} ${esc(r.rule)} ${esc(r.name)}:</strong> ${esc(r.explanation)} <em>Why it matters: ${esc(r.why ?? RULES[r.rule]?.why ?? '')}</em> Evidence: ${ev.join(', ')}${more}</li>`);
     }
     parts.push(`</ul>`);
     if (p.risks.length > 60) parts.push(`<p>${p.risks.length - 60} more risks are listed in the Handover app.</p>`);

@@ -57,8 +57,16 @@ async function reason(res: HttpResponse & { text?(): Promise<string> }) {
  * Runs every approved change once. Each change is marked "executing" before its call, so a
  * crash can never cause a second run; a failure is recorded and the rest continue.
  */
-export async function executeApproved(store: Store, id: string, jira: Writer, actor: string, limit = Infinity) {
-  await readyHandover(store, id);
+/** Plain-text Jira comment in Atlassian Document Format. */
+export function handoverComment(subjectName: string, toName: string, handBack?: boolean) {
+  const text = handBack
+    ? `Handed back to ${toName} after leave. Approved in the Handover app.`
+    : `Reassigned to ${toName} as part of the handover for ${subjectName}. Approved in the Handover app.`;
+  return { body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] } };
+}
+
+export async function executeApproved(store: Store, id: string, jira: Writer, actor: string, limit = Infinity, opts: { comment?: boolean } = {}) {
+  const h = await readyHandover(store, id);
   if (!(await store.tryLock(`exec:${id}`))) throw new Error('Changes for this handover are already being applied.');
   let executed = 0;
   let failed = 0;
@@ -78,8 +86,18 @@ export async function executeApproved(store: Store, id: string, jira: Writer, ac
             : await jira('PUT', `/rest/api/3/filter/${q(objectId)}/owner`, { accountId: target.to!.accountId });
         if (res.ok) {
           executed++;
-          await set({ status: 'executed', result: `Done (${res.status})` });
-          await store.audit(id, actor, 'executed', { change: target.id, to: target.to!.name });
+          let result = `Done (${res.status})`;
+          if (opts.comment && target.kind === 'reassign') {
+            // A comment is a courtesy: if it fails, the reassignment still counts as done.
+            try {
+              const c = await jira('POST', `/rest/api/3/issue/${q(objectId)}/comment`, handoverComment(h.subjectName, target.to!.name, target.handBack));
+              result += c.ok ? ', comment added' : `, comment not added: ${await reason(c)}`;
+            } catch (e) {
+              result += `, comment not added: ${e instanceof Error ? e.message : String(e)}`;
+            }
+          }
+          await set({ status: 'executed', result });
+          await store.audit(id, actor, 'executed', { change: target.id, to: target.to!.name, result });
         } else {
           failed++;
           const why = await reason(res);
