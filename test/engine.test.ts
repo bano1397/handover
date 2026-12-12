@@ -178,3 +178,12 @@ describe('successor guards from the first real run', () => {
     expect(out[0].score).toBe(30);
   });
 });
+
+describe('teamDetail', () => {
+  it('names shared teams from Teamwork Graph when known', async () => {
+    const { teamDetail } = await import('../src/engine/successors');
+    expect(teamDetail([], {})).toBe('No shared team (Teamwork Graph)');
+    expect(teamDetail(['t1'], {})).toBe('1 shared team(s) (Teamwork Graph)');
+    expect(teamDetail(['t1', 't2', 't3'], { t1: 'Platform', t2: 'Design', t3: 'Ops' })).toBe('Platform, Design and 1 more (Teamwork Graph)');
+  });
+});

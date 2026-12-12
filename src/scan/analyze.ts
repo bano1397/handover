@@ -14,7 +14,7 @@ export interface Analysis {
 }
 
 /** Returns team ids per account, or null if Teamwork Graph is not available. */
-export type TeamsLookup = (accountIds: string[]) => Promise<Record<string, string[]> | null>;
+export type TeamsLookup = (accountIds: string[], names?: Record<string, string>) => Promise<Record<string, string[]> | null>;
 
 const PRELIM_POOL = 8;
 
@@ -54,9 +54,10 @@ export async function analyze(opts: {
 
   const allIds = [...new Set(areas.flatMap((a) => Object.keys(a.people)))].filter((id) => id !== subject);
   let teams: Record<string, string[]> | null = null;
+  const teamNames: Record<string, string> = {};
   if (opts.teams) {
     try {
-      teams = await opts.teams([subject, ...allIds.slice(0, 60)]);
+      teams = await opts.teams([subject, ...allIds.slice(0, 60)], teamNames);
     } catch {
       teams = null;
     }
@@ -67,7 +68,7 @@ export async function analyze(opts: {
   for (const a of areas) {
     // First pass ranks everyone as if eligible; only the top few are checked, to limit API calls.
     for (const p of Object.values(a.people)) p.eligible = true;
-    const prelim = scoreArea({ subjectAccountId: subject, items, areas, teams }, a, PRELIM_POOL);
+    const prelim = scoreArea({ subjectAccountId: subject, items, areas, teams, teamNames }, a, PRELIM_POOL);
     for (const p of Object.values(a.people)) p.eligible = undefined;
     for (const c of prelim) {
       const person = a.people[c.accountId];
@@ -81,7 +82,7 @@ export async function analyze(opts: {
         }
       }
     }
-    successors.push({ area: a.area, kind: a.kind, candidates: scoreArea({ subjectAccountId: subject, items, areas, teams }, a, 3) });
+    successors.push({ area: a.area, kind: a.kind, candidates: scoreArea({ subjectAccountId: subject, items, areas, teams, teamNames }, a, 3) });
   }
 
   return { risks, rules, successors, teamSource: teams ? 'twg' : 'none', warnings };

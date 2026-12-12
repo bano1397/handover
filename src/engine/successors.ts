@@ -26,6 +26,8 @@ export interface SuccessorInput {
   areas: AreaSignals[];
   /** Team ids per account from Teamwork Graph; null when TWG was not available. */
   teams: Record<string, string[]> | null;
+  /** Team display names by team id, when Teamwork Graph returned them. */
+  teamNames?: Record<string, string>;
 }
 
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
@@ -55,6 +57,16 @@ export const RECENT_CAP = 5;
 
 /** Automation accounts (e.g. "field-demo-bot") are not people who can take over work. */
 export const isAutomationName = (name: string) => /(^|[\s_\-.])bot($|[\s_\-.])|automation/i.test(name);
+
+/** "Platform, Design (Teamwork Graph)" when names are known, else a count. */
+export function teamDetail(overlap: string[], names?: Record<string, string>): string {
+  if (overlap.length === 0) return 'No shared team (Teamwork Graph)';
+  const named = overlap.map((t) => names?.[t]).filter((n): n is string => !!n);
+  if (named.length === 0) return `${overlap.length} shared team(s) (Teamwork Graph)`;
+  const shown = named.slice(0, 2).join(', ');
+  const more = overlap.length - Math.min(named.length, 2);
+  return `${shown}${more > 0 ? ` and ${more} more` : ''} (Teamwork Graph)`;
+}
 
 export function scoreArea(input: SuccessorInput, area: AreaSignals, top = 3): Candidate[] {
   const subject = input.subjectAccountId;
@@ -91,7 +103,7 @@ export function scoreArea(input: SuccessorInput, area: AreaSignals, top = 3): Ca
         label: 'Same team',
         points: teamOverlap.length > 0 ? 2 : 0,
         itemRefs: [],
-        detail: input.teams ? `${teamOverlap.length} shared team(s)` : 'Team data not available',
+        detail: input.teams ? teamDetail(teamOverlap, input.teamNames) : 'Team data not available',
       },
       { label: area.kind === 'project' ? 'Leads a component here' : 'Owns or created related pages', points: fitRefs.length > 0 ? 1 : 0, itemRefs: fitRefs },
       {

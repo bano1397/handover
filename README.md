@@ -9,7 +9,7 @@ Handover is an Atlassian Forge app for when someone leaves, goes on leave or cha
 3. **Successors.** For each area, people are ranked by a visible score: shared items, recent activity, same team (Teamwork Graph), permission to be assigned, and a penalty for overload. Every point in the score is explained. Automation accounts are left out.
 4. **Plan and changes.** Choosing a successor proposes issue reassignments and filter owner changes. Everything else becomes a manual checklist. You approve or reject each change, and approved changes run as you, with your permissions. Every step is written to an audit log.
 5. **Leave mode.** When the person returns, Handover proposes handing back only what it moved. The hand-back also needs approval.
-6. **Rovo.** A Rovo agent with actions to find gaps, recommend successors, propose changes and draft the plan page. A Rovo skill and MCP tools expose the read actions. Any text written by AI is labelled as AI.
+6. **Rovo.** A Rovo agent with actions to find gaps, recommend successors, propose changes and draft the plan page. A Rovo skill and MCP tools expose the read actions, with an open-source skill for outside MCP clients in `skills/handover-mcp/SKILL.md`. Any text written by AI is labelled as AI.
 
 ## Safety
 
@@ -20,10 +20,27 @@ Handover is an Atlassian Forge app for when someone leaves, goes on leave or cha
 
 ## Install (judges)
 
-1. Open the install link from the Devpost page and install it on a Jira and Confluence site.
-2. In Jira, open **Apps → Handover** and choose **Start a handover**.
-3. Pick a person, a mode (exit, leave or role change) and the dates, then wait for the scan.
-4. Look through the tabs: Overview, Inventory, Risks, Successors, Plan and changes, Audit.
+**You need:** an Atlassian Cloud site where you are a site admin, with Jira and Confluence. A free developer site works, and Jira Service Management is optional. Approvals are read only when it is present. Rovo is needed only for the chat agent.
+
+1. Open the install link from the Devpost page. Choose your site and install the app for **Jira**, then use the same link again for **Confluence**. Accept the requested permissions.
+2. In Jira, open **Apps → Handover**. A first-time page shows a short "Try it in one minute" guide.
+3. Choose **Start a handover**. Pick a person who has work on the site (someone assigned to several issues gives the richest result), a mode (exit, leave or role change) and the dates.
+4. Wait for the scan to finish. It runs in the background, and the page updates by itself.
+5. Look through the tabs:
+   - **Overview:** a one-line summary, counts and risks.
+   - **Inventory:** every item, with its role and link.
+   - **Risks:** rules R1 to R7, each with its evidence.
+   - **Successors:** up to 3 people per area, with a score you can read point by point. Choose one, or set a default for every area.
+   - **Plan and changes:**
+     - Approve or reject each proposed change, then **Apply approved changes**. Changes run as you.
+     - Enter a Confluence space key and create the plan page.
+     - In leave mode, **Propose hand-back** returns only what the app moved.
+   - **Audit:** every step, with who did it and when.
+6. Optional, **Rovo**: open Rovo Chat, choose **Handover Agent** and ask "What would we lose if someone on my team left?".
+7. Optional, **MCP**: the read-only tools are exposed through the Atlassian MCP server. See `skills/handover-mcp/SKILL.md`.
+8. To clean up, use **Close and delete data** on a handover, or uninstall the app.
+
+Nothing changes in Jira or Confluence until you approve it.
 
 ## Develop
 

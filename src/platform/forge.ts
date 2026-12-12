@@ -26,17 +26,28 @@ export const confluenceAsAccount = (accountId: string): Fetcher => (path) =>
  * graph is unavailable or the query shape is rejected, so scoring falls back to REST only.
  */
 export function teamsLookup(actorAccountId: string) {
-  return async (accountIds: string[]): Promise<Record<string, string[]> | null> => {
+  return async (accountIds: string[], names?: Record<string, string>): Promise<Record<string, string[]> | null> => {
     const out: Record<string, string[]> = {};
-    const gql = `query handover_teams($u: ID!) { atlassianUserInTeams(userId: $u, first: 25) { edges { node { __typename ... on AtlassianTeam { id } } } } }`;
+    const q = (fields: string) =>
+      `query handover_teams($u: ID!) { atlassianUserInTeams(userId: $u, first: 25) { edges { node { __typename ... on AtlassianTeam { ${fields} } } } } }`;
+    // Ask for team names too; if the graph rejects that field, fall back to ids only.
+    let gql = q('id displayName');
     for (const id of accountIds) {
-      const res = await api.asUser(actorAccountId).requestTeamworkGraph(gql, { u: `ari:cloud:identity::user/${id}` }, 'handover_teams');
-      const body: any = await res.json().catch(() => ({}));
+      let res = await api.asUser(actorAccountId).requestTeamworkGraph(gql, { u: `ari:cloud:identity::user/${id}` }, 'handover_teams');
+      let body: any = await res.json().catch(() => ({}));
+      if (body.errors?.length && gql !== q('id')) {
+        console.warn('TWG team names unavailable, using ids', JSON.stringify(body.errors).slice(0, 300));
+        gql = q('id');
+        res = await api.asUser(actorAccountId).requestTeamworkGraph(gql, { u: `ari:cloud:identity::user/${id}` }, 'handover_teams');
+        body = await res.json().catch(() => ({}));
+      }
       if (!res.ok || body.errors?.length) {
         console.warn('TWG teams unavailable', res.status, JSON.stringify(body.errors ?? body).slice(0, 400));
         return null;
       }
-      out[id] = (body.data?.atlassianUserInTeams?.edges ?? []).map((e: any) => e?.node?.id).filter(Boolean);
+      const nodes = (body.data?.atlassianUserInTeams?.edges ?? []).map((e: any) => e?.node).filter((n: any) => n?.id);
+      out[id] = nodes.map((n: any) => n.id);
+      if (names) for (const n of nodes) if (typeof n.displayName === 'string' && n.displayName) names[n.id] = n.displayName;
     }
     return out;
   };
