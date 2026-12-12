@@ -10,6 +10,8 @@ Handover is an Atlassian Forge app for when someone leaves, goes on leave or cha
 4. **Plan and changes.** Choosing a successor proposes issue reassignments and filter owner changes. Everything else becomes a manual checklist. You approve or reject each change, and approved changes run as you, with your permissions. Every step is written to an audit log.
 5. **Leave mode.** When the person returns, Handover proposes handing back only what it moved. The hand-back also needs approval.
 6. **Rovo.** A Rovo agent with actions to find gaps, recommend successors, propose changes and draft the plan page. A Rovo skill and MCP tools expose the read actions, with an open-source skill for outside MCP clients in `skills/handover-mcp/SKILL.md`. Any text written by AI is labelled as AI.
+   - The agent reuses the saved handover for a person instead of starting a new scan, and answers with counts first, then the risks and their evidence links, then who could take over. It never changes Jira by itself: proposed changes still need approval in the app.
+   - Outside MCP clients reach the app through its Confluence installation, which has separate storage. So after each scan or decision, Handover keeps a short, size-capped copy of each handover in Forge app properties on the Jira site, and the MCP tools read that copy. This needs no extra permissions and no outside network access. If a copy has to be shortened, it says so.
 
 ## Safety
 
@@ -37,7 +39,7 @@ Handover is an Atlassian Forge app for when someone leaves, goes on leave or cha
      - In leave mode, **Propose hand-back** returns only what the app moved.
    - **Audit:** every step, with who did it and when.
 6. Optional, **Rovo**: open Rovo Chat, choose **Handover Agent** and ask "What would we lose if someone on my team left?".
-7. Optional, **MCP**: an admin turns on *Expose tools to MCP-compatible apps* for Handover (Atlassian Administration > Apps > Sites > your site > Connected apps > handover > Details). Then add `https://mcp.atlassian.com/forge/fa4c2d16-3b12-48b3-af8a-7f59b4bd6702` to any MCP client and sign in. See `skills/handover-mcp/SKILL.md`.
+7. Optional, **MCP**: open Handover in Jira once (this makes the MCP copy). An admin turns on *Expose tools to MCP-compatible apps* for every Handover row, both Jira and Confluence, (Atlassian Administration > Apps > Sites > your site > Connected apps > handover > Details). Then add `https://mcp.atlassian.com/forge/fa4c2d16-3b12-48b3-af8a-7f59b4bd6702` to any MCP client and sign in. See `skills/handover-mcp/SKILL.md`.
 8. To clean up, use **Close and delete data** on a handover, or uninstall the app.
 
 Nothing changes in Jira or Confluence until you approve it.
