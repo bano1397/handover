@@ -208,3 +208,30 @@ describe('checklist CSV', () => {
     expect(lines[2]).toBe('9,Runbook,Change the page owner,,manual,,https://s/p/9');
   });
 });
+
+import { fitMirror, isConfluenceContext } from '../src/actions/mcpMirror';
+describe('MCP mirror', () => {
+  it('detects the Confluence installation', () => {
+    expect(isConfluenceContext({ installContext: 'ari:cloud:confluence::site/abc' })).toBe(true);
+    expect(isConfluenceContext({ installContext: 'ari:cloud:jira::site/abc' })).toBe(false);
+    expect(isConfluenceContext(undefined)).toBe(false);
+  });
+  it('shrinks a large copy under the limit and says so', () => {
+    const ev = Array.from({ length: 20 }, (_, i) => ({ ref: `R-${i}`, title: 'x'.repeat(80), url: 'https://example.test/' + i }));
+    const entry = {
+      status: { status: 'ready' },
+      gaps: { risks: Array.from({ length: 40 }, () => ({ rule: 'R1', why: 'y'.repeat(100), evidence: ev })) },
+      successors: { areas: Array.from({ length: 30 }, () => ({ area: 'A', candidates: Array.from({ length: 5 }, () => ({ name: 'n', breakdown: [{ label: 'l', evidence: ev }] })) })) },
+      plan: { changes: {} },
+      savedAt: 'now',
+    };
+    const out = fitMirror(entry as any, 30000);
+    expect(JSON.stringify(out).length).toBeLessThanOrEqual(30000);
+    expect(out.gaps.copyNote).toMatch(/Shortened/);
+    expect(out.status).toEqual({ status: 'ready' });
+  });
+  it('leaves a small copy unchanged', () => {
+    const entry = { status: {}, gaps: { risks: [] }, successors: { areas: [] }, plan: {}, savedAt: 'now' };
+    expect(fitMirror(entry as any)).toEqual(entry);
+  });
+});

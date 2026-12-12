@@ -3,6 +3,7 @@
 import { getJson, q } from '../collectors/http';
 import { jiraAsUser, confluenceAsUser } from '../platform/forge';
 import { collectAll, summarize } from '../scan/collectAll';
+import { isConfluenceContext, readMirror, syncMirror } from './mcpMirror';
 
 async function siteUrl(): Promise<string> {
   const info = await getJson(jiraAsUser, '/rest/api/3/serverInfo');
@@ -95,7 +96,8 @@ export async function startHandoverAction(
   }
 }
 
-export async function getHandoverStatus(payload: { handoverId?: string }) {
+export async function getHandoverStatus(payload: { handoverId?: string }, context?: any) {
+  if (isConfluenceContext(context)) return readMirror('status', payload?.handoverId);
   const list = await store.listHandovers();
   const h = payload?.handoverId ? list.find((x) => x.id === payload.handoverId) : list[0];
   if (!h) return { error: 'No handover found.' };
@@ -123,7 +125,8 @@ async function readyHandover(handoverId?: string) {
   return { h, a, cite };
 }
 
-export async function findKnowledgeGaps(payload: { handoverId?: string }) {
+export async function findKnowledgeGaps(payload: { handoverId?: string }, context?: any) {
+  if (isConfluenceContext(context)) return readMirror('gaps', payload?.handoverId);
   const r = await readyHandover(payload?.handoverId);
   if ('error' in r) return r;
   const { h, cite } = r;
@@ -140,7 +143,8 @@ export async function findKnowledgeGaps(payload: { handoverId?: string }) {
   };
 }
 
-export async function recommendSuccessors(payload: { handoverId?: string }) {
+export async function recommendSuccessors(payload: { handoverId?: string }, context?: any) {
+  if (isConfluenceContext(context)) return readMirror('successors', payload?.handoverId);
   const r = await readyHandover(payload?.handoverId);
   if ('error' in r) return r;
   const { h, a, cite } = r;
@@ -180,6 +184,7 @@ export async function proposeChangesAction(payload: { handoverId?: string; area?
     const actor = context?.principal?.accountId ?? context?.accountId;
     const changes = await chooseSuccessor(store, id, payload.area?.trim() || '*', { accountId: payload.successorAccountId, name: payload.successorName }, actor);
     const auto = changes.filter((c) => c.kind !== 'manual' && c.status === 'proposed');
+    await mirrorForMcp(id);
     return {
       handoverId: id,
       queued: auto.length,
@@ -200,13 +205,15 @@ export async function draftTransitionPlan(payload: { handoverId?: string; spaceK
       confluenceRead: confluenceAsUser, confluenceWrite: confluenceWriteAsUser, siteUrl: await siteUrl(), actor,
       spaceKey: payload.spaceKey.trim(), aiSummary: payload.aiSummary,
     });
+    await mirrorForMcp(id);
     return { handoverId: id, ...r, note: r.version > 1 ? 'The existing plan page was updated.' : 'The plan page was created.' };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }
 }
 
-export async function getTransitionPlan(payload: { handoverId?: string }) {
+export async function getTransitionPlan(payload: { handoverId?: string }, context?: any) {
+  if (isConfluenceContext(context)) return readMirror('plan', payload?.handoverId);
   try {
     const id = await latestReadyId(payload?.handoverId);
     const h = await store.getHandover(id);
@@ -223,4 +230,18 @@ export async function getTransitionPlan(payload: { handoverId?: string }) {
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/** Jira side: refresh the copy that external MCP clients read (see mcpMirror.ts). */
+export async function mirrorForMcp(handoverId?: string) {
+  await syncMirror(
+    {
+      listHandovers: () => store.listHandovers() as any,
+      status: (id) => getHandoverStatus({ handoverId: id }),
+      gaps: (id) => findKnowledgeGaps({ handoverId: id }),
+      successors: (id) => recommendSuccessors({ handoverId: id }),
+      plan: (id) => getTransitionPlan({ handoverId: id }),
+    },
+    handoverId,
+  );
 }

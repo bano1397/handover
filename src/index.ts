@@ -9,6 +9,13 @@ import { forgeKV } from './platform/kvs';
 import { Store } from './store/store';
 import { closeHandover, rescan, runScan, startHandover } from './scan/service';
 import { summarize } from './scan/collectAll';
+import { mirrorForMcp } from './actions/agent';
+
+/** Keeps the copy read by external MCP clients up to date after a change. */
+async function mirrored<T>(result: T, id?: string): Promise<T> {
+  await mirrorForMcp(id);
+  return result;
+}
 
 const store = new Store(forgeKV);
 const scanQueue = new Queue({ key: 'scan-queue' });
@@ -20,7 +27,7 @@ async function siteUrl(jira = jiraAsUser): Promise<string> {
 
 const resolver = new Resolver();
 
-resolver.define('listHandovers', async () => store.listHandovers());
+resolver.define('listHandovers', async () => mirrored(await store.listHandovers()));
 
 resolver.define('startHandover', async ({ payload, context }) => {
   const h = await startHandover(
@@ -30,7 +37,7 @@ resolver.define('startHandover', async ({ payload, context }) => {
       await scanQueue.push({ body: { handoverId: id, actorAccountId: context.accountId } });
     },
   );
-  return h;
+  return mirrored(h);
 });
 
 resolver.define('getHandover', async ({ payload }) => {
@@ -51,15 +58,16 @@ resolver.define('getChanges', async ({ payload }) => {
 resolver.define('refreshChanges', async ({ payload }) => refreshProposals(store, (payload as any).id));
 resolver.define('chooseSuccessor', async ({ payload, context }) => {
   const p = payload as any;
-  return chooseSuccessor(store, p.id, p.area, p.choice ?? null, context.accountId);
+  return mirrored(await chooseSuccessor(store, p.id, p.area, p.choice ?? null, context.accountId), p.id);
 });
 resolver.define('decideChanges', async ({ payload, context }) => {
   const p = payload as any;
-  return decideChanges(store, p.id, p.ids === 'all' ? 'all' : p.ids, p.decision, context.accountId);
+  return mirrored(await decideChanges(store, p.id, p.ids === 'all' ? 'all' : p.ids, p.decision, context.accountId), p.id);
 });
 // The UI calls this repeatedly: each call applies a small batch so it stays inside the resolver time limit.
 resolver.define('executeApproved', async ({ payload, context }) => {
   const r = await executeApproved(store, (payload as any).id, jiraWriteAsUser, context.accountId, 12, { comment: (payload as any).comment === true });
+  if (!r.remaining) await mirrorForMcp((payload as any).id);
   return { executed: r.executed, failed: r.failed, remaining: r.remaining };
 });
 resolver.define('searchPeople', async ({ payload }) => {
@@ -68,17 +76,20 @@ resolver.define('searchPeople', async ({ payload }) => {
   const people = await getJson(jiraAsUser, `/rest/api/3/user/search?query=${encodeURIComponent(query)}&maxResults=10`);
   return (people ?? []).filter((u: any) => u.accountType === 'atlassian' && u.active).map((u: any) => ({ accountId: u.accountId, displayName: u.displayName, avatar: u.avatarUrls?.['24x24'] }));
 });
-resolver.define('proposeHandBack', async ({ payload, context }) => proposeHandBackChanges(store, (payload as any).id, context.accountId));
+resolver.define('proposeHandBack', async ({ payload, context }) =>
+  mirrored(await proposeHandBackChanges(store, (payload as any).id, context.accountId), (payload as any).id));
 resolver.define('writePlanPage', async ({ payload, context }) => {
   const p = payload as any;
-  return writePlanPage(store, p.id, { confluenceRead: confluenceAsUser, confluenceWrite: confluenceWriteAsUser, siteUrl: await siteUrl(), actor: context.accountId, spaceKey: p.spaceKey });
+  return mirrored(await writePlanPage(store, p.id, { confluenceRead: confluenceAsUser, confluenceWrite: confluenceWriteAsUser, siteUrl: await siteUrl(), actor: context.accountId, spaceKey: p.spaceKey }), p.id);
 });
 
 resolver.define('rescan', async ({ payload, context }) =>
-  rescan(store, (payload as any).id, context.accountId, async (id) => {
-    await scanQueue.push({ body: { handoverId: id, actorAccountId: context.accountId } });
-  }));
-resolver.define('closeHandover', async ({ payload, context }) => closeHandover(store, (payload as any).id, context.accountId));
+  mirrored(
+    await rescan(store, (payload as any).id, context.accountId, async (id) => {
+      await scanQueue.push({ body: { handoverId: id, actorAccountId: context.accountId } });
+    }),
+  ));
+resolver.define('closeHandover', async ({ payload, context }) => mirrored(await closeHandover(store, (payload as any).id, context.accountId)));
 
 resolver.define('getAudit', async ({ payload }) => store.getAudit((payload as any).id));
 
@@ -92,4 +103,5 @@ export async function scanConsumer(event: any) {
   const jira = jiraAsAccount(actorAccountId);
   const confluence = confluenceAsAccount(actorAccountId);
   await runScan(store, handoverId, { jira, confluence, siteUrl: await siteUrl(jira), actorAccountId, teams: teamsLookup(actorAccountId) });
+  await mirrorForMcp(handoverId);
 }
