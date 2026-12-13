@@ -67,16 +67,26 @@ export function handoverComment(subjectName: string, toName: string, handBack?: 
 
 export async function executeApproved(store: Store, id: string, jira: Writer, actor: string, limit = Infinity, opts: { comment?: boolean } = {}) {
   const h = await readyHandover(store, id);
-  if (!(await store.tryLock(`exec:${id}`))) throw new Error('Changes for this handover are already being applied.');
+  if (!(await store.tryLock(`exec:${id}`, 2 * 60_000))) throw new Error('Changes for this handover are already being applied.');
   let executed = 0;
   let failed = 0;
   try {
     let changes = await store.getChanges(id);
+    // A change left "executing" by a run that timed out is marked failed (it may or may not
+    // have been applied in Jira), instead of staying stuck forever. The lock means no run is active.
+    if (changes.some((c) => c.status === 'executing')) {
+      changes = changes.map((c) => (c.status === 'executing' ? { ...c, status: 'failed', result: 'Interrupted. Check the item in Jira, then approve it again if needed.' } : c));
+      await store.saveChanges(id, changes);
+    }
     for (const target of changes.filter((c) => c.status === 'approved').slice(0, limit)) {
+      // Re-read before each write and patch only this change, so decisions made while
+      // applying are kept, and a change another run already picked up is skipped.
       const set = async (patch: Partial<ProposedChange>) => {
-        changes = changes.map((c) => (c.id === target.id ? { ...c, ...patch } : c));
+        changes = (await store.getChanges(id)).map((c) => (c.id === target.id ? { ...c, ...patch } : c));
         await store.saveChanges(id, changes);
       };
+      const fresh = (await store.getChanges(id)).find((c) => c.id === target.id);
+      if (fresh?.status !== 'approved') continue;
       await set({ status: 'executing' });
       try {
         const objectId = target.itemRef.split(':').slice(1).join(':');
@@ -111,6 +121,7 @@ export async function executeApproved(store: Store, id: string, jira: Writer, ac
         await store.audit(id, actor, 'failed', { change: target.id, reason: why });
       }
     }
+    changes = await store.getChanges(id);
     return { executed, failed, remaining: changes.filter((c) => c.status === 'approved').length, changes };
   } finally {
     await store.unlock(`exec:${id}`);
@@ -147,7 +158,9 @@ export async function writePlanPage(
   let res;
   let version = 1;
   if (h.planPage && h.planPage.spaceKey === deps.spaceKey) {
-    version = h.planPage.version + 1;
+    // Use the page's current version: people may have edited it in Confluence since.
+    const current = await getJson(deps.confluenceRead, `/wiki/api/v2/pages/${q(h.planPage.id)}`).catch(() => undefined);
+    version = Math.max(h.planPage.version, Number(current?.version?.number ?? 0)) + 1;
     res = await deps.confluenceWrite('PUT', `/wiki/api/v2/pages/${q(h.planPage.id)}`, {
       id: h.planPage.id, status: 'current', title: page.title, body, version: { number: version, message: 'Updated by Handover' },
     });
@@ -156,6 +169,10 @@ export async function writePlanPage(
     const space = spaces.results?.[0];
     if (!space) throw new Error(`No space with key ${deps.spaceKey} that you can see.`);
     res = await deps.confluenceWrite('POST', '/wiki/api/v2/pages', { spaceId: space.id, status: 'current', title: page.title, body });
+    // Confluence titles are unique per space: a second handover for the same person and date gets a short id.
+    if (res.status === 400) {
+      res = await deps.confluenceWrite('POST', '/wiki/api/v2/pages', { spaceId: space.id, status: 'current', title: `${page.title} · ${id.slice(0, 6)}`, body });
+    }
   }
   if (!res.ok) {
     const why = await reason(res);

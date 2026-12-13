@@ -4,6 +4,7 @@ import { Fetcher } from '../collectors/http';
 import { Handover, Store } from '../store/store';
 import { collectAll, summarize } from './collectAll';
 import { analyze, TeamsLookup } from './analyze';
+import { validAccountId } from '../access';
 
 export interface StartInput {
   subjectAccountId: string;
@@ -18,6 +19,7 @@ export const FULL_SCAN_LIMITS = { issuesPerQuery: 1000, pagesPerQuery: 300, appr
 
 export function validateStart(input: StartInput): string | undefined {
   if (!input.subjectAccountId) return 'Choose a person.';
+  if (!validAccountId(input.subjectAccountId)) return 'That is not a valid account id.';
   if (!['exit', 'leave', 'role-change'].includes(input.mode)) return 'Mode must be exit, leave or role-change.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveDate ?? '')) return 'Effective date must be YYYY-MM-DD.';
   if (input.mode === 'leave') {
@@ -56,6 +58,13 @@ export async function runScan(
 ): Promise<Handover> {
   const h = await store.getHandover(handoverId);
   if (!h) throw new Error(`Handover ${handoverId} not found`);
+  // Progress writes are chained and awaited before the final write, so a late
+  // "step" update can never overwrite the finished status.
+  let progress: Promise<unknown> = Promise.resolve();
+  const step = (name: string) => {
+    progress = progress.then(() => store.updateHandover(handoverId, (x) => ({ ...x, scan: { ...x.scan!, step: name } }))).catch(() => undefined);
+  };
+  const stillOpen = async () => (await store.getHandover(handoverId))?.status !== 'closed';
   try {
     const result = await collectAll({
       accountId: h.subjectAccountId,
@@ -63,13 +72,18 @@ export async function runScan(
       jira: deps.jira,
       confluence: deps.confluence,
       limits: FULL_SCAN_LIMITS,
-      onProgress: (step) => {
-        void store.updateHandover(handoverId, (x) => ({ ...x, scan: { ...x.scan!, step } }));
-      },
+      onProgress: step,
     });
+    await progress;
+    if (!(await stillOpen())) return (await store.getHandover(handoverId))!;
     const chunks = await store.saveSnapshot(handoverId, result.items);
-    void store.updateHandover(handoverId, (x) => ({ ...x, scan: { ...x.scan!, step: 'analysis' } }));
+    step('analysis');
     const analysis = await analyze({ subjectAccountId: h.subjectAccountId, items: result.items, jira: deps.jira, confluence: deps.confluence, teams: deps.teams });
+    await progress;
+    if (!(await stillOpen())) {
+      await store.purgeData(handoverId);
+      return (await store.getHandover(handoverId))!;
+    }
     await store.saveAnalysis(handoverId, analysis);
     const summary = summarize(result);
     const done = await store.updateHandover(handoverId, (x) => ({
@@ -113,6 +127,8 @@ export async function rescan(store: Store, id: string, actor: string, enqueue: (
 export async function closeHandover(store: Store, id: string, actor: string) {
   const h = await store.getHandover(id);
   if (!h) throw new Error('Handover not found.');
+  const stuck = h.status === 'scanning' && Date.now() - Date.parse(h.scan?.startedAt ?? h.createdAt) > 20 * 60_000;
+  if (h.status === 'scanning' && !stuck) throw new Error('The scan is still running. Close the handover when it has finished.');
   await store.purgeData(id);
   await store.updateHandover(id, (x) => ({ ...x, status: 'closed' }));
   await store.audit(id, actor, 'closed', { dataDeleted: true });

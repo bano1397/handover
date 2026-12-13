@@ -33,6 +33,7 @@ export async function collectPages(
   accountId: string,
   opts: ConfluenceOptions,
 ): Promise<CollectorResult> {
+  if (!/^[A-Za-z0-9:\-]{1,128}$/.test(accountId)) throw new Error('Invalid account id.');
   const cap = opts.maxPagesPerQuery ?? 200;
   const now = (opts.now ?? (() => new Date().toISOString()))();
   const queries: Array<{ role: Role; cql: string }> = [

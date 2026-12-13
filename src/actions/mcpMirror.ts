@@ -9,7 +9,7 @@ const LIMIT = 30000; // app property values must stay under 32 KB
 const key = (id: string) => `handover-mcp-${id}`;
 
 export type MirrorEntry = { status: any; gaps: any; successors: any; plan: any; savedAt: string };
-export type IndexEntry = { id: string; subject: string; mode: string; status: string; effectiveDate: string };
+export type IndexEntry = { id: string; subject: string; mode: string; status: string; effectiveDate: string; createdBy?: string };
 
 export function isConfluenceContext(context: any): boolean {
   return String(context?.installContext ?? '').includes(':confluence:');
@@ -69,7 +69,7 @@ async function delProp(k: string) {
 }
 
 type Readers = {
-  listHandovers: () => Promise<Array<{ id: string; subjectName: string; mode: string; status: string; effectiveDate: string }>>;
+  listHandovers: () => Promise<Array<{ id: string; subjectName: string; mode: string; status: string; effectiveDate: string; createdBy: string }>>;
   status: (id: string) => Promise<any>;
   gaps: (id: string) => Promise<any>;
   successors: (id: string) => Promise<any>;
@@ -81,7 +81,7 @@ export async function syncMirror(read: Readers, onlyId?: string) {
   try {
     const list = await read.listHandovers();
     const before = (await getProp<IndexEntry[]>(INDEX)) ?? [];
-    const index: IndexEntry[] = list.map((h) => ({ id: h.id, subject: h.subjectName, mode: h.mode, status: h.status, effectiveDate: h.effectiveDate }));
+    const index: IndexEntry[] = list.map((h) => ({ id: h.id, subject: h.subjectName, mode: h.mode, status: h.status, effectiveDate: h.effectiveDate, createdBy: h.createdBy }));
     await putProp(INDEX, index);
     for (const old of before) if (!index.some((x) => x.id === old.id)) await delProp(key(old.id));
     const ids = onlyId ? [onlyId] : index.filter((x) => !before.some((b) => b.id === x.id && b.status === x.status)).map((x) => x.id);
@@ -102,8 +102,9 @@ export async function syncMirror(read: Readers, onlyId?: string) {
 }
 
 /** Confluence side: answer a read tool from the copy. */
-export async function readMirror(part: keyof Omit<MirrorEntry, 'savedAt'>, handoverId?: string) {
-  const index = (await getProp<IndexEntry[]>(INDEX)) ?? [];
+export async function readMirror(part: keyof Omit<MirrorEntry, 'savedAt'>, handoverId?: string, actor?: string) {
+  // Each MCP caller only sees the handovers they started themselves.
+  const index = ((await getProp<IndexEntry[]>(INDEX)) ?? []).filter((x) => actor && x.createdBy === actor);
   const pick = handoverId
     ? index.find((x) => x.id === handoverId)
     : part === 'status' ? index[0] : index.find((x) => x.status === 'ready');

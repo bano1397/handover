@@ -111,6 +111,7 @@ export async function projectSignals(jira: Fetcher, projectKey: string, cap = 20
 /** Editors of pages in one Confluence space over the last 90 days. */
 export async function spaceSignals(confluence: Fetcher, spaceKey: string, cap = 100): Promise<AreaSignals> {
   const people: Record<string, PersonActivity> = {};
+  if (!/^[A-Za-z0-9~_\-]{1,255}$/.test(spaceKey)) return { area: spaceKey, kind: 'space', people } as AreaSignals;
   const cql = `space = "${spaceKey}" and type = page and lastmodified >= now("-90d")`;
   const res = await getJson(confluence, `/wiki/rest/api/content/search?cql=${q(cql)}&limit=${Math.min(cap, 100)}&expand=version`);
   for (const p of res.results ?? []) {

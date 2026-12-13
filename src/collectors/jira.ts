@@ -76,6 +76,7 @@ export async function collectIssues(
   accountId: string,
   opts: JiraCollectorOptions,
 ): Promise<CollectorResult> {
+  if (!/^[A-Za-z0-9:\-]{1,128}$/.test(accountId)) throw new Error('Invalid account id.');
   const cap = opts.maxIssuesPerQuery ?? 500;
   const now = (opts.now ?? (() => new Date().toISOString()))();
   // Open work is what matters most; closed work is still useful evidence, so we read recent closed work too.

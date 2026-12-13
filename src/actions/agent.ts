@@ -4,6 +4,11 @@ import { getJson, q } from '../collectors/http';
 import { jiraAsUser, confluenceAsUser } from '../platform/forge';
 import { collectAll, summarize } from '../scan/collectAll';
 import { isConfluenceContext, readMirror, syncMirror } from './mcpMirror';
+import { jiraAdminCheck, validAccountId, visibleTo } from '../access';
+
+/** Internal callers (the MCP copy) pass SYSTEM; everyone else only sees their own handovers. */
+export const SYSTEM = { system: true } as const;
+const actorOf = (context: any): string | undefined => context?.principal?.accountId ?? context?.accountId;
 
 async function siteUrl(): Promise<string> {
   const info = await getJson(jiraAsUser, '/rest/api/3/serverInfo');
@@ -29,6 +34,7 @@ export async function getResponsibilities(payload: { accountId?: string; name?: 
     accountId = found.matches[0].accountId;
   }
   if (!accountId) return { error: 'Give a name or accountId.' };
+  if (!validAccountId(accountId)) return { error: 'That is not a valid account id.' };
   const started = Date.now();
   // Live scan limits keep a chat answer inside the 55 second action limit.
   // The full scan in the Handover app runs as an async job with higher limits.
@@ -66,13 +72,19 @@ import { withoutChosenLeads } from '../engine/plan';
 import { startHandover as startHandoverService } from '../scan/service';
 
 const store = new Store(forgeKV);
+
+async function handoversFor(context: any) {
+  const list = await store.listHandovers();
+  return context === SYSTEM ? list : visibleTo(list, actorOf(context), jiraAdminCheck(jiraAsUser));
+}
 const scanQueue = new Queue({ key: 'scan-queue' });
 
 export async function startHandoverAction(
   payload: { accountId: string; name?: string; mode?: string; effectiveDate?: string; returnDate?: string },
   context: any,
 ) {
-  const actor = context?.principal?.accountId ?? context?.accountId;
+  const actor = actorOf(context);
+  if (!actor) return { error: 'Could not tell who is asking.' };
   try {
     const h = await startHandoverService(
       store,
@@ -97,8 +109,8 @@ export async function startHandoverAction(
 }
 
 export async function getHandoverStatus(payload: { handoverId?: string }, context?: any) {
-  if (isConfluenceContext(context)) return readMirror('status', payload?.handoverId);
-  const list = await store.listHandovers();
+  if (isConfluenceContext(context)) return readMirror('status', payload?.handoverId, actorOf(context));
+  const list = await handoversFor(context);
   const h = payload?.handoverId ? list.find((x) => x.id === payload.handoverId) : list[0];
   if (!h) return { error: 'No handover found.' };
   return {
@@ -112,8 +124,8 @@ export async function getHandoverStatus(payload: { handoverId?: string }, contex
   };
 }
 
-async function readyHandover(handoverId?: string) {
-  const list = await store.listHandovers();
+async function readyHandover(handoverId: string | undefined, context: any) {
+  const list = await handoversFor(context);
   const h = handoverId ? list.find((x) => x.id === handoverId) : list.find((x) => x.status === 'ready');
   if (!h) return { error: handoverId ? 'No handover with that id.' : 'No finished handover yet.' };
   if (h.status !== 'ready') return { error: `This handover is ${h.status}; results are not ready yet.`, handoverId: h.id };
@@ -126,8 +138,8 @@ async function readyHandover(handoverId?: string) {
 }
 
 export async function findKnowledgeGaps(payload: { handoverId?: string }, context?: any) {
-  if (isConfluenceContext(context)) return readMirror('gaps', payload?.handoverId);
-  const r = await readyHandover(payload?.handoverId);
+  if (isConfluenceContext(context)) return readMirror('gaps', payload?.handoverId, actorOf(context));
+  const r = await readyHandover(payload?.handoverId, context);
   if ('error' in r) return r;
   const { h, cite } = r;
   const a = { ...r.a, risks: withoutChosenLeads(r.a.risks, await store.getSnapshot(h.id), await store.getChoices(h.id)) };
@@ -144,8 +156,8 @@ export async function findKnowledgeGaps(payload: { handoverId?: string }, contex
 }
 
 export async function recommendSuccessors(payload: { handoverId?: string }, context?: any) {
-  if (isConfluenceContext(context)) return readMirror('successors', payload?.handoverId);
-  const r = await readyHandover(payload?.handoverId);
+  if (isConfluenceContext(context)) return readMirror('successors', payload?.handoverId, actorOf(context));
+  const r = await readyHandover(payload?.handoverId, context);
   if ('error' in r) return r;
   const { h, a, cite } = r;
   return {
@@ -171,17 +183,22 @@ export async function recommendSuccessors(payload: { handoverId?: string }, cont
 import { chooseSuccessor, refreshProposals, writePlanPage } from '../scan/changes';
 import { confluenceWriteAsUser } from '../platform/forge';
 
-async function latestReadyId(handoverId?: string) {
-  if (handoverId) return handoverId;
-  const h = (await store.listHandovers()).find((x) => x.status === 'ready');
-  if (!h) throw new Error('No finished handover yet.');
+async function latestReadyId(handoverId: string | undefined, context: any) {
+  const list = await handoversFor(context);
+  const h = handoverId ? list.find((x) => x.id === handoverId) : list.find((x) => x.status === 'ready');
+  if (!h) throw new Error(handoverId ? 'No handover with that id.' : 'No finished handover yet.');
   return h.id;
 }
 
 export async function proposeChangesAction(payload: { handoverId?: string; area?: string; successorAccountId: string; successorName: string }, context: any) {
   try {
-    const id = await latestReadyId(payload?.handoverId);
-    const actor = context?.principal?.accountId ?? context?.accountId;
+    const id = await latestReadyId(payload?.handoverId, context);
+    const actor = actorOf(context)!;
+    // The successor must be a real, active person: never trust an id the model made up.
+    if (!validAccountId(payload.successorAccountId)) return { error: 'That is not a valid account id.' };
+    const user = await getJson(jiraAsUser, `/rest/api/3/user?accountId=${q(payload.successorAccountId)}`).catch(() => undefined);
+    if (!user?.active || user.accountType !== 'atlassian') return { error: 'No active person with that account id. Use find-person first.' };
+    payload = { ...payload, successorName: user.displayName ?? payload.successorName };
     const changes = await chooseSuccessor(store, id, payload.area?.trim() || '*', { accountId: payload.successorAccountId, name: payload.successorName }, actor);
     const auto = changes.filter((c) => c.kind !== 'manual' && c.status === 'proposed');
     await mirrorForMcp(id);
@@ -199,8 +216,8 @@ export async function proposeChangesAction(payload: { handoverId?: string; area?
 
 export async function draftTransitionPlan(payload: { handoverId?: string; spaceKey: string; aiSummary?: string }, context: any) {
   try {
-    const id = await latestReadyId(payload?.handoverId);
-    const actor = context?.principal?.accountId ?? context?.accountId;
+    const id = await latestReadyId(payload?.handoverId, context);
+    const actor = actorOf(context)!;
     const r = await writePlanPage(store, id, {
       confluenceRead: confluenceAsUser, confluenceWrite: confluenceWriteAsUser, siteUrl: await siteUrl(), actor,
       spaceKey: payload.spaceKey.trim(), aiSummary: payload.aiSummary,
@@ -213,9 +230,9 @@ export async function draftTransitionPlan(payload: { handoverId?: string; spaceK
 }
 
 export async function getTransitionPlan(payload: { handoverId?: string }, context?: any) {
-  if (isConfluenceContext(context)) return readMirror('plan', payload?.handoverId);
+  if (isConfluenceContext(context)) return readMirror('plan', payload?.handoverId, actorOf(context));
   try {
-    const id = await latestReadyId(payload?.handoverId);
+    const id = await latestReadyId(payload?.handoverId, context);
     const h = await store.getHandover(id);
     const changes = await refreshProposals(store, id);
     const count = (k: string) => changes.filter((c) => c.status === k).length;
@@ -237,10 +254,10 @@ export async function mirrorForMcp(handoverId?: string) {
   await syncMirror(
     {
       listHandovers: () => store.listHandovers() as any,
-      status: (id) => getHandoverStatus({ handoverId: id }),
-      gaps: (id) => findKnowledgeGaps({ handoverId: id }),
-      successors: (id) => recommendSuccessors({ handoverId: id }),
-      plan: (id) => getTransitionPlan({ handoverId: id }),
+      status: (id) => getHandoverStatus({ handoverId: id }, SYSTEM),
+      gaps: (id) => findKnowledgeGaps({ handoverId: id }, SYSTEM),
+      successors: (id) => recommendSuccessors({ handoverId: id }, SYSTEM),
+      plan: (id) => getTransitionPlan({ handoverId: id }, SYSTEM),
     },
     handoverId,
   );
