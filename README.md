@@ -27,6 +27,31 @@ Handover is an Atlassian Forge app for when someone leaves, goes on leave or cha
    - The agent reuses the saved handover for a person instead of starting a new scan, and answers with counts first, then the risks and their evidence links, then who could take over. It never changes Jira by itself: proposed changes still need approval in the app.
    - Outside MCP clients reach the app through its Confluence installation, which has separate storage. So after each scan or decision, Handover keeps a short, size-capped copy of each handover in Forge app properties on the Jira site, and the MCP tools read that copy. This needs no extra permissions and no outside network access. If a copy has to be shortened, it says so.
 
+## How it works
+
+```
+Jira page (Custom UI)  ──resolver──►  start handover ──► async event queue
+                                                          │
+                                                          ▼
+                                     scan as the manager (asUser): Jira, JSM, Confluence
+                                                          │
+                                                          ▼
+                    rules engine: inventory ─► risks R1–R7 ─► successor scores (+ Teamwork Graph)
+                                                          │
+                                                          ▼
+                         Forge storage: snapshot, analysis, changes, audit log
+                          │                    │                        │
+                          ▼                    ▼                        ▼
+             approve ─► apply as the user   Confluence plan page   Rovo agent + actions + skill
+                                                                        │
+                                                                        ▼
+                                                    MCP tools (rovo:mcp), via a size-capped copy
+```
+
+- **Pure engine.** Risks, scoring and change planning live in `src/engine/` as plain TypeScript with no Forge imports, so they are unit tested directly (`test/`).
+- **Background scan.** `src/scan/` runs the scan through a Forge queue, saves results in chunks and records every step in the audit log.
+- **One rule for access.** `src/access.ts` decides who may see or act on a handover; the UI resolvers, Rovo actions and MCP copy all use it.
+
 ## Safety
 
 - Read first: nothing is written until a person approves it.
