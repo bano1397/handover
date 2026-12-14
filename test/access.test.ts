@@ -42,3 +42,13 @@ describe('closing', () => {
     await expect(closeHandover(store, h.id, 'm')).rejects.toThrow('still running');
   });
 });
+
+import { summarize } from '../src/scan/collectAll';
+describe('saved scan answer', () => {
+  it('counts every saved item, not a capped preview', () => {
+    const items = Array.from({ length: 149 }, (_, i) => ({ ref: `i${i}`, type: 'issue', roles: ['reporter'], open: i < 147 })) as any;
+    const s = summarize({ items, hidden: 0, warnings: [] } as any);
+    expect(s.total).toBe(149);
+    expect(s.open).toBe(147);
+  });
+});

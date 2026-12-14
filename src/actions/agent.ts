@@ -26,7 +26,7 @@ export async function findPerson(payload: { name?: string }) {
   return { query: name, matches, note: matches.length > 1 ? 'More than one person matches. Ask the user which one.' : undefined };
 }
 
-export async function getResponsibilities(payload: { accountId?: string; name?: string }) {
+export async function getResponsibilities(payload: { accountId?: string; name?: string }, context?: any) {
   let accountId = payload?.accountId;
   if (!accountId && payload?.name) {
     const found: any = await findPerson({ name: payload.name });
@@ -35,6 +35,10 @@ export async function getResponsibilities(payload: { accountId?: string; name?: 
   }
   if (!accountId) return { error: 'Give a name or accountId.' };
   if (!validAccountId(accountId)) return { error: 'That is not a valid account id.' };
+  // A finished handover for this person already holds the full scan: answer from it,
+  // so the chat and the Handover app give the same numbers.
+  const saved = await savedScanFor(accountId, context).catch(() => undefined);
+  if (saved) return saved;
   const started = Date.now();
   // Live scan limits keep a chat answer inside the 55 second action limit.
   // The full scan in the Handover app runs as an async job with higher limits.
@@ -76,6 +80,20 @@ const store = new Store(forgeKV);
 async function handoversFor(context: any) {
   const list = await store.listHandovers();
   return context === SYSTEM ? list : visibleTo(list, actorOf(context), jiraAdminCheck(jiraAsUser));
+}
+/** The newest finished handover for this person that the caller may see, as a responsibilities answer. */
+export async function savedScanFor(accountId: string, context: any) {
+  if (!context) return undefined;
+  const h = (await handoversFor(context)).find((x) => x.status === 'ready' && x.subjectAccountId === accountId);
+  if (!h) return undefined;
+  const items = await store.getSnapshot(h.id);
+  return {
+    accountId,
+    handoverId: h.id,
+    summary: summarize({ items, hidden: 0, warnings: [] } as any),
+    note: `Full scan from the finished handover for ${h.subjectName}, the same numbers the Handover app shows. Every item was read from Jira or Confluence during that scan.`,
+    items: items.slice(0, 60).map((i) => ({ ref: i.ref, title: i.title, url: i.url, roles: i.roles, open: i.open, status: i.status, priority: i.priority, area: i.area })),
+  };
 }
 const scanQueue = new Queue({ key: 'scan-queue' });
 

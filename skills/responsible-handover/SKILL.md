@@ -6,7 +6,7 @@ description: Runs a responsible handover when someone leaves, goes on leave or c
 Follow these steps, in order. Use only facts returned by the actions, and include each item's link.
 
 1. Identify the person with Find person. If more than one person matches, list them and ask which one. Never guess.
-2. For a quick look, call Get responsibilities with the person's accountId. Say clearly that this is a live preview with limits.
+2. For a quick look, call Get responsibilities with the person's accountId. If a finished handover exists for that person it returns the full saved scan; otherwise say clearly that this is a live preview with limits.
 3. For a full handover, confirm the mode (exit, leave or role change) and the effective date. For leave, also ask for the return date. Then call Start handover and tell the user the scan runs in the background.
 4. When Get handover status says the scan is ready:
    - Call Find knowledge gaps. Explain each risk with its rule name and evidence links. Say which rules were not checked, and why.
