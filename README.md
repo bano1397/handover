@@ -2,6 +2,20 @@
 
 Handover is an Atlassian Forge app for when someone leaves, goes on leave or changes role. It finds everything the person is responsible for across Jira, Jira Service Management and Confluence, shows what could be lost, recommends successors with evidence, writes a transition plan page in Confluence, and changes nothing until a person approves.
 
+**Install link:** [Install Handover on your site](https://developer.atlassian.com/console/install/fa4c2d16-3b12-48b3-af8a-7f59b4bd6702?signature=AYABeHRGJa4lqpydmkRlKIiAovcAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBSQqGOE8C2%2BXDyIjFmbb6TwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDDowtt5InvbT4xOsigIBEIA7GAqtKyRMTAfYxPXNdQK1Uxxt0SSBqBbKJkaG%2Fqjl7dkTGO1hex0S8XLlWWSG%2BnL1Cc%2BeErBV%2FNZfH3YAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgE88mqus6LexYhVkAqHyUwbAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMJP4t5iUHzijRYvf5AgEQgDt%2BVXWwaAJaN5Q%2F%2FqkTUt6zZub4BykksYMAYn64hlhZ6CA4ELYo4gXogLSDZ952uXikX9yfxpfTmZyghAAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEARXfpbeZzSv6t%2BXXVxc%2Bx7sAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAyEyMTXjRKvqx0klicCARCAO%2BPqFdGVO3wu4Z0H%2BkbdD%2BVxY1iwsPuLIrMyC%2F61YQldfuorpsdXytgkoHSeGqNcHTsFTtnwNs65j3RnAgAAAAAMAAAQAAAAAAAAAAAAAAAAAGP714tfSJDSQyavAnBQLJf%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADI2rWfZvznoBLNm6s%2B%2B4%2F01hQAmrQX96g5jOijnlZ%2BhnnJ5hZgcUOS1%2FClZfjXIKu8RWq%2FoRZYkM4i9ORYy4e6ghGw%3D&product=confluence&product=jira) (Jira and Confluence)
+
+## Screenshots
+
+| Overview | Risks |
+|---|---|
+| ![Overview: 149 responsibilities and 6 risks](docs/screenshots/1-overview.png) | ![Risks with evidence](docs/screenshots/2-risks.png) |
+| **Successors** | **Plan and changes** |
+| ![Successor scores explained point by point](docs/screenshots/3-successors.png) | ![Approve, apply and the Confluence plan page](docs/screenshots/4-plan-and-changes.png) |
+
+**Rovo agent**
+
+<img src="docs/screenshots/5-rovo-agent.png" alt="Handover Agent in Rovo Chat answering with the plan status" width="380">
+
 ## What it does
 
 1. **Inventory.** Reads the person's assigned and reported issues, approvals, filters, dashboards, project and component leads, and owned Confluence pages. Each item is a fact read from Jira or Confluence.
@@ -16,6 +30,7 @@ Handover is an Atlassian Forge app for when someone leaves, goes on leave or cha
 ## Safety
 
 - Read first: nothing is written until a person approves it.
+- Each handover is visible only to the manager who started it, or to a Jira admin. The same rule applies in the app, in Rovo and through MCP.
 - Each approved change runs once. A failed change is recorded, and the others continue.
 - "Close and delete data" removes stored data and keeps the audit log.
 - Runs on Atlassian: no data leaves Atlassian, and no external services are used.
@@ -24,7 +39,7 @@ Handover is an Atlassian Forge app for when someone leaves, goes on leave or cha
 
 **You need:** an Atlassian Cloud site where you are a site admin, with Jira and Confluence. A free developer site works, and Jira Service Management is optional. Approvals are read only when it is present. Rovo is needed only for the chat agent.
 
-1. Open the install link from the Devpost page. Choose your site and install the app for **Jira**, then use the same link again for **Confluence**. Accept the requested permissions.
+1. Open the [install link](https://developer.atlassian.com/console/install/fa4c2d16-3b12-48b3-af8a-7f59b4bd6702?signature=AYABeHRGJa4lqpydmkRlKIiAovcAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBSQqGOE8C2%2BXDyIjFmbb6TwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDDowtt5InvbT4xOsigIBEIA7GAqtKyRMTAfYxPXNdQK1Uxxt0SSBqBbKJkaG%2Fqjl7dkTGO1hex0S8XLlWWSG%2BnL1Cc%2BeErBV%2FNZfH3YAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgE88mqus6LexYhVkAqHyUwbAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMJP4t5iUHzijRYvf5AgEQgDt%2BVXWwaAJaN5Q%2F%2FqkTUt6zZub4BykksYMAYn64hlhZ6CA4ELYo4gXogLSDZ952uXikX9yfxpfTmZyghAAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEARXfpbeZzSv6t%2BXXVxc%2Bx7sAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAyEyMTXjRKvqx0klicCARCAO%2BPqFdGVO3wu4Z0H%2BkbdD%2BVxY1iwsPuLIrMyC%2F61YQldfuorpsdXytgkoHSeGqNcHTsFTtnwNs65j3RnAgAAAAAMAAAQAAAAAAAAAAAAAAAAAGP714tfSJDSQyavAnBQLJf%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADI2rWfZvznoBLNm6s%2B%2B4%2F01hQAmrQX96g5jOijnlZ%2BhnnJ5hZgcUOS1%2FClZfjXIKu8RWq%2FoRZYkM4i9ORYy4e6ghGw%3D&product=confluence&product=jira). Choose your site and install the app for **Jira**, then use the same link again for **Confluence**. Accept the requested permissions.
 2. In Jira, open **Apps → Handover**. A first-time page shows a short "Try it in one minute" guide.
 3. Choose **Start a handover**. Pick a person who has work on the site (someone assigned to several issues gives the richest result), a mode (exit, leave or role change) and the dates.
 4. Wait for the scan to finish. It runs in the background, and the page updates by itself.
@@ -43,6 +58,15 @@ Handover is an Atlassian Forge app for when someone leaves, goes on leave or cha
 8. To clean up, use **Close and delete data** on a handover, or uninstall the app.
 
 Nothing changes in Jira or Confluence until you approve it.
+
+## Built with
+
+- Atlassian Forge (Node.js 24 runtime, Runs on Atlassian), Custom UI with React 19, Vite and Atlaskit
+- Jira, Jira Service Management and Confluence REST APIs, called as the user
+- Teamwork Graph (team membership for successor scores)
+- Rovo agent, Rovo actions and a Rovo skill; the same actions exposed as MCP tools
+- Forge Key-Value Storage, Forge async events (background scans)
+- TypeScript and Vitest (unit and property-based tests with fast-check)
 
 ## Develop
 
